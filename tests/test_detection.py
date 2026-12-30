@@ -1,0 +1,65 @@
+from datetime import datetime, timezone, timedelta
+
+from app.detection import (
+    detect_brute_force,
+    detect_ioc_match,
+    detect_port_scan,
+    detect_suspicious_process,
+)
+from app.models import SecurityEvent
+
+
+def event(**kwargs):
+    defaults = {
+        "timestamp": datetime.now(timezone.utc),
+        "source": "simulation",
+        "event_type": "test_event",
+        "host": "lab-host",
+        "data_origin": "simulated",
+    }
+    defaults.update(kwargs)
+    return SecurityEvent(**defaults)
+
+
+def test_brute_force_detects_repeated_failures():
+    now = datetime.now(timezone.utc)
+    events = [
+        event(
+            timestamp=now + timedelta(seconds=i),
+            event_type="authentication_failure",
+            source_ip="203.0.113.10",
+            username="analyst",
+        )
+        for i in range(5)
+    ]
+    assert len(detect_brute_force(events)) == 1
+
+
+def test_brute_force_does_not_alert_below_threshold():
+    events = [
+        event(event_type="authentication_failure", source_ip="203.0.113.10")
+        for _ in range(4)
+    ]
+    assert detect_brute_force(events) == []
+
+
+def test_suspicious_process_detection():
+    assert len(detect_suspicious_process([event(process_name="mimikatz.exe")])) == 1
+
+
+def test_ioc_matching():
+    assert len(detect_ioc_match([event(destination_ip="203.0.113.66")])) == 1
+
+
+def test_port_scan_detection():
+    now = datetime.now(timezone.utc)
+    events = [
+        event(
+            timestamp=now,
+            event_type="connection_attempt",
+            source_ip="198.51.100.20",
+            destination_ip=f"192.0.2.{index}",
+        )
+        for index in range(1, 11)
+    ]
+    assert len(detect_port_scan(events)) == 1
