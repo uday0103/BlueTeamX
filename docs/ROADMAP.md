@@ -5,19 +5,19 @@
 - [x] Normalized event model
 - [x] Four initial demonstration detection rules
 - [x] API and detection tests
-- [ ] Run tests and verify local setup
+- [ ] Run final automated tests and deployment verification
 - [x] Add SOC dashboard
 
 ## Future releases
 - [x] Starter Windows Event Log and Sysmon collector
-- [ ] Linux authentication log parser
+- [x] Linux authentication log collector
 - [x] DNS query anomaly heuristic
 - [x] Privileged-group change and remote-execution starter detections
-- [ ] Data-exfiltration indicators and multi-event correlation
+- [x] Large outbound transfer indicator (single-event heuristic); advanced multi-event correlation remains planned
 - [ ] Full MITRE ATT&CK mapping coverage
-- [x] Incident workflow with alert and event evidence links (evidence export remains planned)
+- [x] Incident workflow with alert and event evidence links, analyst notes and JSON evidence export
 - [x] PCAP/PCAPNG metadata analysis (Zeek/Suricata integrations remain planned)
 - [x] Supabase persistence and shared API-key write protection (per-user authentication/RBAC remains planned)
-- [ ] Agent-based telemetry collection
+- [ ] Enterprise agent-based telemetry collection and secure enrollment
 
 Do not describe roadmap items as implemented until code and tests support the claim.
