@@ -113,13 +113,13 @@ export default function App() {
   }
 
   async function promoteAlert(alertId:string) {
-    const r=await fetch(`${API}/api/v1/alerts/${alertId}/incident`,{method:"POST",headers:{"Authorization":`Bearer ${session?.access_token || ""}`}});
+    const r=await fetch(`${API}/api/v1/alerts/${alertId}/incident`,{method:"POST",headers:{"X-API-Key":apiKey}});
     const body=await r.json(); if(!r.ok){setMessage(body.detail||"Could not create incident");return;}
     setMessage(`Incident ${body.incident_id} created or already linked.`); await refresh(); setTab("incidents");
   }
 
   async function changeIncident(id:string,next:Incident["status"]) {
-    const r=await fetch(`${API}/api/v1/incidents/${id}`,{method:"PATCH",headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token || ""}`},body:JSON.stringify({status:next})});
+    const r=await fetch(`${API}/api/v1/incidents/${id}`,{method:"PATCH",headers:{"Content-Type":"application/json","X-API-Key":apiKey},body:JSON.stringify({status:next})});
     if(!r.ok){setMessage("Could not update incident");return;} await refresh();
   }
 
