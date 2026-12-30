@@ -327,7 +327,7 @@ async def analyze_pcap(file: UploadFile = File(...), _auth: None = Depends(requi
 
 
 @app.get("/api/v1/rules")
-def list_detection_rules(_auth: dict = Depends(require_api_key)):
+def list_detection_rules():
     """Expose enabled rules and their analyst-facing MITRE mappings."""
     return [
         {
@@ -383,7 +383,7 @@ def list_detection_rules(_auth: dict = Depends(require_api_key)):
 
 
 @app.get("/api/v1/metrics")
-def metrics(_auth: dict = Depends(require_api_key)):
+def metrics():
     by_severity = Counter(a.severity for a in ALERTS)
     by_status = Counter(a.status for a in ALERTS)
     by_source = Counter(e.source for e in EVENTS)
