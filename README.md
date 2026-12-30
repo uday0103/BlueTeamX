@@ -18,6 +18,7 @@ BlueTeamX is a practical SOC monitoring and threat-detection workspace built wit
 - Dashboard metrics for events, alerts, severity, status, and telemetry sources.
 - PostgreSQL persistence for events and alerts through Supabase.
 - GitHub Actions CI for Python tests and frontend production builds.
+- Fail-closed API-key protection for event ingestion, alert updates, and destructive data clearing.
 
 ## Architecture
 
