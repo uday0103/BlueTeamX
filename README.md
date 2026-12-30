@@ -21,7 +21,7 @@ BlueTeamX is a practical SOC monitoring and threat-detection workspace built wit
 - Dashboard metrics for events, alerts, severity, status, and telemetry sources.
 - PostgreSQL persistence for events, alerts, and incidents through Supabase.
 - GitHub Actions CI for Python tests and frontend production builds.
-- Fail-closed API-key protection for event ingestion, alert updates, and destructive data clearing.
+- Fail-closed operator API-key protection for ingestion, alert updates, incident actions and PCAP analysis, with a separate administrator key required for destructive workspace clearing.
 
 ## Architecture
 
@@ -117,7 +117,7 @@ GitHub Actions runs backend tests and the frontend build on pushes to `main` and
 ## Security and limitations
 
 - This is a portfolio/lab MVP, not a production SIEM.
-- **The API currently has no user authentication or authorization.** Do not expose it to untrusted users or send confidential telemetry. Add an authentication gateway and authorization before production use.
+- **The API does not yet provide per-user authentication or fine-grained RBAC.** Shared operator/admin API keys protect write actions, but read-only endpoints remain public. Do not expose it to untrusted users or send confidential telemetry.
 - The destructive clear-data endpoint is not protected by an application login. Do not treat it as safe for a public multi-user deployment.
 - Configure `CORS_ORIGINS` with only trusted frontend origins.
 - Do not submit credentials, personal information, or confidential production telemetry. Use systems you own or are authorized to monitor.
