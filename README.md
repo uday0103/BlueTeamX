@@ -13,10 +13,10 @@ BlueTeamX is a practical SOC monitoring and threat-detection workspace built wit
 
 - Manual single-event submission and bulk JSON ingestion (up to 1,000 events per batch).
 - Event explorer with source and text filtering.
-- Seven explainable detection rules: brute-force indicators, suspicious process execution, configured IOC matches, network-scan indicators, privileged-group changes, remote execution utilities, and unusually long DNS labels.
+- Eight explainable detection rules: brute-force indicators, suspicious process execution, configured IOC matches, network-scan indicators, privileged-group changes, remote execution utilities, and unusually long DNS labels, and large outbound data-transfer indicators.
 - Alert queue with severity, MITRE ATT&CK technique references, search, filters, and New / In Progress / Closed triage states.
-- Incident management: promote alerts into incidents, link evidence event IDs, assign an analyst, track Open / Investigating / Contained / Resolved / Closed states, and add investigation notes.
-- Windows/Sysmon PowerShell collector for selected Security and Sysmon event IDs.
+- Incident management: promote alerts into incidents, link evidence event IDs, assign an analyst, track Open / Investigating / Contained / Resolved / Closed states, add investigation notes, and export portable JSON evidence bundles.
+- Windows/Sysmon PowerShell collector for selected Security and Sysmon event IDs, plus a Linux SSH/sudo authentication-log collector.
 - Authenticated PCAP/PCAPNG metadata analysis with a 20 MiB upload cap, protocol counts, top talkers, DNS questions, and basic SYN-scan heuristics.
 - Dashboard metrics for events, alerts, severity, status, and telemetry sources.
 - PostgreSQL persistence for events, alerts, and incidents through Supabase.
@@ -37,6 +37,7 @@ FastAPI service (Render)
 Supabase PostgreSQL
   - security_events
   - security_alerts
+  - security_incidents
 ```
 
 The API uses a server-side `DATABASE_URL` environment variable. The database password must never be committed to Git or exposed in frontend configuration. If the password contains URL-reserved characters, URL-encode the password component before saving the connection URI in Render.
@@ -52,6 +53,7 @@ The API uses a server-side `DATABASE_URL` environment variable. The database pas
 | BTX-ID-001 | Privileged account or group membership change | T1098, T1078 |
 | BTX-LAT-001 | Remote execution utilities observed with process or remote-execution telemetry | T1021, T1569 |
 | BTX-DNS-001 | DNS query contains a label of at least 45 characters; analyst validation required | T1071.004 |
+| BTX-EXF-001 | Normalized outbound transfer event reports at least 100 MiB sent | T1048 |
 
 These are starter heuristics, not a substitute for a tuned production detection engineering programme. Validate alert context before taking action. The IOC list is empty by default.
 
@@ -73,6 +75,7 @@ These are starter heuristics, not a substitute for a tuned production detection 
 | POST | `/api/v1/alerts/{alert_id}/incident` | Promote an alert to an incident |
 | PATCH | `/api/v1/incidents/{incident_id}` | Update incident details and status |
 | POST | `/api/v1/incidents/{incident_id}/notes` | Add an analyst note |
+| GET | `/api/v1/incidents/{incident_id}/evidence` | Export linked incident, alert and event evidence (operator key required) |
 | GET | `/api/v1/metrics` | Dashboard metrics |
 | DELETE | `/api/v1/data?confirm=true` | Delete all events and alerts |
 
@@ -127,8 +130,7 @@ GitHub Actions runs backend tests and the frontend build on pushes to `main` and
 ## Security and limitations
 
 - This is a portfolio/lab MVP, not a production SIEM.
-- Dashboard API access now requires Supabase Auth. The backend validates bearer tokens with Supabase Auth and reads analyst/admin roles from trusted `app_metadata`; user-editable `user_metadata` is never used for authorization.
-- The destructive clear-data endpoint is not protected by an application login. Do not treat it as safe for a public multi-user deployment.
+- Dashboard reads are public by design; write operations require `BLUETEAMX_API_KEY`, and destructive workspace clearing requires the separate `BLUETEAMX_ADMIN_API_KEY`.
 - Configure `CORS_ORIGINS` with only trusted frontend origins.
 - Do not submit credentials, personal information, or confidential production telemetry. Use systems you own or are authorized to monitor.
 - The Windows/Sysmon collector is a starter script and requires operator configuration of the API URL and API key. It is not an enterprise endpoint agent.
@@ -149,3 +151,7 @@ It normalizes selected Windows Security and Sysmon events and sends them to the 
 See [Windows Collector Guide](docs/WINDOWS_COLLECTOR.md) for supported event IDs, setup and limitations.
 
 See [PCAP Analysis Guide](docs/PCAP_ANALYSIS.md) for capture support, upload limits, output fields and analysis limitations.
+
+## Linux endpoint telemetry
+
+See [Linux Collector Guide](docs/LINUX_COLLECTOR.md) for the standard-library SSH and sudo authentication-log collector.
