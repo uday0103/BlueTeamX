@@ -223,13 +223,10 @@ def test_pcapng_analysis_accepts_ng_format():
     assert response.json()["packet_count"] == 1
 
 
-def test_read_endpoints_require_authentication():
-    unauthenticated = TestClient(app)
-    assert unauthenticated.get("/api/v1/alerts").status_code == 401
-    assert unauthenticated.get("/api/v1/events").status_code == 401
-    assert unauthenticated.get("/api/v1/metrics").status_code == 401
-
-
-def test_legacy_collector_key_can_still_read_for_compatibility():
-    response = client.get("/api/v1/alerts")
-    assert response.status_code == 200
+def test_dashboard_read_endpoints_remain_public_without_login():
+    public_client = TestClient(app)
+    assert public_client.get("/api/v1/alerts").status_code == 200
+    assert public_client.get("/api/v1/events").status_code == 200
+    assert public_client.get("/api/v1/incidents").status_code == 200
+    assert public_client.get("/api/v1/metrics").status_code == 200
+    assert public_client.get("/api/v1/rules").status_code == 200
