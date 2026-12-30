@@ -79,7 +79,7 @@ export default function App() {
     try {
       const parsed = JSON.parse(await file.text());
       const rows = Array.isArray(parsed) ? parsed : [parsed];
-      const payload = rows.map((row: Record<string, unknown>) => ({ ...row, data_origin: "real" }));
+      const payload = rows.map((row: Record<string, unknown>) => ({ ...row, data_origin: row.data_origin ?? "real" }));
       const r = await fetch(`${API}/api/v1/events`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const body = await r.json(); if (!r.ok) throw new Error(body.detail || "Import failed");
       setMessage(`Imported ${rows.length} events. ${body.length} alert(s) generated.`); await refresh(); setTab("events");
