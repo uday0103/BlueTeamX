@@ -1,6 +1,7 @@
 from datetime import datetime, timezone, timedelta
 
-import app.detection as detection\n\nfrom app.detection import (
+import app.detection as detection
+from app.detection import (
     detect_brute_force,
     detect_ioc_match,
     detect_port_scan,
@@ -47,8 +48,14 @@ def test_suspicious_process_detection():
     assert len(detect_suspicious_process([event(process_name="mimikatz.exe")])) == 1
 
 
-def test_ioc_matching():
+def test_ioc_matching_uses_configured_indicators(monkeypatch):
+    monkeypatch.setattr(detection, "KNOWN_BAD_IPS", {"203.0.113.66"})
     assert len(detect_ioc_match([event(destination_ip="203.0.113.66")])) == 1
+
+
+def test_ioc_matching_is_empty_without_configured_indicators(monkeypatch):
+    monkeypatch.setattr(detection, "KNOWN_BAD_IPS", set())
+    assert detect_ioc_match([event(destination_ip="203.0.113.66")]) == []
 
 
 def test_port_scan_detection():
