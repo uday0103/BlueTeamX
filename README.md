@@ -1,6 +1,6 @@
 # BlueTeamX
 
-BlueTeamX is a practical SOC monitoring and threat-detection workspace built with FastAPI, React, and Supabase PostgreSQL. It accepts normalized security telemetry, evaluates explainable starter detection rules, and supports analyst alert triage.
+BlueTeamX is a practical SOC monitoring and threat-detection workspace built with FastAPI, React, and Supabase PostgreSQL. It accepts normalized security telemetry, evaluates explainable starter detection rules, and supports alert triage, incident tracking, and a starter Windows/Sysmon telemetry collector.
 
 ## Live deployment
 
@@ -13,10 +13,12 @@ BlueTeamX is a practical SOC monitoring and threat-detection workspace built wit
 
 - Manual single-event submission and bulk JSON ingestion (up to 1,000 events per batch).
 - Event explorer with source and text filtering.
-- Four explainable detection rules: brute-force indicators, suspicious process execution, configured IOC matches, and network-scan indicators.
+- Seven explainable detection rules: brute-force indicators, suspicious process execution, configured IOC matches, network-scan indicators, privileged-group changes, remote execution utilities, and unusually long DNS labels.
 - Alert queue with severity, MITRE ATT&CK technique references, search, filters, and New / In Progress / Closed triage states.
+- Incident management: promote alerts into incidents, link evidence event IDs, assign an analyst, track Open / Investigating / Contained / Resolved / Closed states, and add investigation notes.
+- Windows/Sysmon PowerShell collector for selected Security and Sysmon event IDs.
 - Dashboard metrics for events, alerts, severity, status, and telemetry sources.
-- PostgreSQL persistence for events and alerts through Supabase.
+- PostgreSQL persistence for events, alerts, and incidents through Supabase.
 - GitHub Actions CI for Python tests and frontend production builds.
 - Fail-closed API-key protection for event ingestion, alert updates, and destructive data clearing.
 
@@ -45,7 +47,7 @@ The API uses a server-side `DATABASE_URL` environment variable. The database pas
 | BTX-AUTH-001 | Five or more authentication failures for the same source IP and username within five minutes | T1110 |
 | BTX-PROC-001 | Configured suspicious process names or an encoded-command indicator | T1059 |
 | BTX-IOC-001 | Source or destination IP matches an operator-configured `BLUETEAMX_IOCS` list | T1071 |
-| BTX-NET-001 | Connection-attempt events from one source reach ten or more distinct destination IPs | T1046 |
+| BTX-NET-001 | Connection-attempt events from one source reach ten or more distinct destination IPs | T1046 |\n| BTX-ID-001 | Privileged account or group membership change | T1098, T1078 |\n| BTX-LAT-001 | Remote execution utilities observed with process or remote-execution telemetry | T1021, T1569 |\n| BTX-DNS-001 | DNS query contains a label of at least 45 characters; analyst validation required | T1071.004 |
 
 These are starter heuristics, not a substitute for a tuned production detection engineering programme. Validate alert context before taking action. The IOC list is empty by default.
 
@@ -58,8 +60,8 @@ These are starter heuristics, not a substitute for a tuned production detection 
 | POST | `/api/v1/events/single` | Ingest one normalized event |
 | POST | `/api/v1/events` | Ingest a batch of 1–1,000 events |
 | GET | `/api/v1/events` | List/search events |
-| GET | `/api/v1/alerts` | List/filter alerts |
-| PATCH | `/api/v1/alerts/{alert_id}` | Update alert triage status |
+| GET | `/api/v1/alerts` | List/filter alerts |\n| GET | `/api/v1/rules` | List detection rules and MITRE mappings |
+| PATCH | `/api/v1/alerts/{alert_id}` | Update alert triage status |\n| GET | `/api/v1/incidents` | List/filter incidents |\n| POST | `/api/v1/incidents` | Create an incident |\n| POST | `/api/v1/alerts/{alert_id}/incident` | Promote an alert to an incident |\n| PATCH | `/api/v1/incidents/{incident_id}` | Update incident details and status |\n| POST | `/api/v1/incidents/{incident_id}/notes` | Add an analyst note |
 | GET | `/api/v1/metrics` | Dashboard metrics |
 | DELETE | `/api/v1/data?confirm=true` | Delete all events and alerts |
 
@@ -118,7 +120,7 @@ GitHub Actions runs backend tests and the frontend build on pushes to `main` and
 - The destructive clear-data endpoint is not protected by an application login. Do not treat it as safe for a public multi-user deployment.
 - Configure `CORS_ORIGINS` with only trusted frontend origins.
 - Do not submit credentials, personal information, or confidential production telemetry. Use systems you own or are authorized to monitor.
-- No live Windows/Sysmon endpoint collector is included. Events are submitted manually or imported as normalized JSON.
+- The Windows/Sysmon collector is a starter script and requires operator configuration of the API URL and API key. It is not an enterprise endpoint agent.
 - Detection rules are intentionally small starter heuristics and need tuning, enrichment, and analyst validation.
 - The Render free service may spin down when idle; the first request after inactivity can be delayed.
 
