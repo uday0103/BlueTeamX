@@ -52,8 +52,8 @@ export default function App() {
     if (!API) { setApiState("offline"); return; }
     try {
       const [h, a, e, m, inc] = await Promise.all([
-        fetch(`${API}/health`), fetch(`${API}/api/v1/alerts`),
-        fetch(`${API}/api/v1/events`), fetch(`${API}/api/v1/metrics`), fetch(`${API}/api/v1/incidents`, { headers: { Authorization: `Bearer ${session.access_token}` } })
+        fetch(`${API}/health`), fetch(`${API}/api/v1/alerts`, { headers: { Authorization: `Bearer ${session.access_token}` } }),
+        fetch(`${API}/api/v1/events`, { headers: { Authorization: `Bearer ${session.access_token}` } }), fetch(`${API}/api/v1/metrics`, { headers: { Authorization: `Bearer ${session.access_token}` } }), fetch(`${API}/api/v1/incidents`, { headers: { Authorization: `Bearer ${session.access_token}` } })
       ]);
       if (![h, a, e, m, inc].every(r => r.ok)) throw new Error("API request failed");
       setAlerts(await a.json()); setEvents(await e.json()); setMetrics(await m.json()); setIncidents(await inc.json());
@@ -61,7 +61,24 @@ export default function App() {
     } catch { setApiState("offline"); }
   }, [session]);
 
-  useEffect(() => { refresh(); const id = window.setInterval(refresh, 12000); return () => window.clearInterval(id); }, [refresh]);\n\n  useEffect(() => {\n    if (!supabase) return;\n    supabase.auth.getSession().then(({ data }) => setSession(data.session));\n    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));\n    return () => listener.subscription.unsubscribe();\n  }, []);\n\n  async function signIn(e: FormEvent) {\n    e.preventDefault(); if (!supabase) { setMessage("Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in the frontend environment."); return; }\n    setAuthBusy(true); setMessage("");\n    const { error } = await supabase.auth.signInWithPassword({ email, password });\n    if (error) setMessage(error.message); else { setPassword(""); setMessage("Signed in successfully."); }\n    setAuthBusy(false);\n  }\n\n  async function signOut() { if (supabase) await supabase.auth.signOut(); setSession(null); setAlerts([]); setEvents([]); setIncidents([]); }
+  useEffect(() => { refresh(); const id = window.setInterval(refresh, 12000); return () => window.clearInterval(id); }, [refresh]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  async function signIn(e: FormEvent) {
+    e.preventDefault(); if (!supabase) { setMessage("Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in the frontend environment."); return; }
+    setAuthBusy(true); setMessage("");
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) setMessage(error.message); else { setPassword(""); setMessage("Signed in successfully."); }
+    setAuthBusy(false);
+  }
+
+  async function signOut() { if (supabase) await supabase.auth.signOut(); setSession(null); setAlerts([]); setEvents([]); setIncidents([]); }
 
   const filteredAlerts = useMemo(() => alerts.filter(a => {
     const text = `${a.title} ${a.description} ${a.rule_id}`.toLowerCase();
@@ -91,7 +108,7 @@ export default function App() {
       const parsed = JSON.parse(await file.text());
       const rows = Array.isArray(parsed) ? parsed : [parsed];
       const payload = rows.map((row: Record<string, unknown>) => ({ ...row, data_origin: row.data_origin ?? "real" }));
-      const r = await fetch(`${API}/api/v1/events`, { method: "POST", headers: { "Content-Type": "application/json", "X-API-Key": apiKey }, body: JSON.stringify(payload) });
+      const r = await fetch(`${API}/api/v1/events`, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${session?.access_token || ""}` }, body: JSON.stringify(payload) });
       const body = await r.json(); if (!r.ok) throw new Error(body.detail || "Import failed");
       setMessage(`Imported ${rows.length} events. ${body.length} alert(s) generated.`); await refresh(); setTab("events");
     } catch (err) { setMessage(err instanceof Error ? err.message : "Invalid JSON file"); }
@@ -119,17 +136,19 @@ export default function App() {
   }
 
   async function changeIncident(id:string,next:Incident["status"]) {
-    const r=await fetch(`${API}/api/v1/incidents/${id}`,{method:"PATCH",headers:{"Content-Type":"application/json","X-API-Key":apiKey},body:JSON.stringify({status:next})});
+    const r=await fetch(`${API}/api/v1/incidents/${id}`,{method:"PATCH",headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token || ""}`},body:JSON.stringify({status:next})});
     if(!r.ok){setMessage("Could not update incident");return;} await refresh();
   }
 
   async function changeAlert(alertId: string, next: Alert["status"]) {
-    const r = await fetch(`${API}/api/v1/alerts/${alertId}`, { method: "PATCH", headers: { "Content-Type": "application/json", "X-API-Key": apiKey }, body: JSON.stringify({ status: next }) });
+    const r = await fetch(`${API}/api/v1/alerts/${alertId}`, { method: "PATCH", headers: { "Content-Type": "application/json", "X-API-Key": session?.access_token || "" }, body: JSON.stringify({ status: next }) });
     if (!r.ok) { setMessage("Could not update alert status"); return; } await refresh();
   }
 
   const nav = [{id:"overview",label:"Overview",glyph:"◈"},{id:"alerts",label:"Alert queue",glyph:"▤"},{id:"events",label:"Event explorer",glyph:"⌕"},{id:"ingest",label:"Ingest events",glyph:"＋"},{id:"incidents",label:"Incidents",glyph:"◎"},{id:"pcap",label:"PCAP analysis",glyph:"⌁"}] as const;
-  if (!session) return <main className="auth-shell"><form className="auth-card" onSubmit={signIn}><div className="brand"><span className="brand-mark">B</span><span>BlueTeam<span className="accent">X</span><small>SECURITY OPERATIONS</small></span></div><div className="eyebrow">SECURE ANALYST ACCESS</div><h1>Sign in to BlueTeamX</h1><p>Use your assigned Supabase Auth account. Access is granted by your server-managed analyst or admin role.</p><label>Email address<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="primary" disabled={authBusy || !supabase}>{authBusy?"Signing in...":"Sign in"}</button>{!supabase&&<div className="notice error">Supabase Auth client is not configured. Add the public project URL and publishable key to the frontend environment.</div>}{message&&<div className="notice error">{message}</div>}<small>Accounts and roles are provisioned by the BlueTeamX administrator.</small></form></main>;\n\n  return <main className="shell">
+  if (!session) return <main className="auth-shell"><form className="auth-card" onSubmit={signIn}><div className="brand"><span className="brand-mark">B</span><span>BlueTeam<span className="accent">X</span><small>SECURITY OPERATIONS</small></span></div><div className="eyebrow">SECURE ANALYST ACCESS</div><h1>Sign in to BlueTeamX</h1><p>Use your assigned Supabase Auth account. Access is granted by your server-managed analyst or admin role.</p><label>Email address<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="primary" disabled={authBusy || !supabase}>{authBusy?"Signing in...":"Sign in"}</button>{!supabase&&<div className="notice error">Supabase Auth client is not configured. Add the public project URL and publishable key to the frontend environment.</div>}{message&&<div className="notice error">{message}</div>}<small>Accounts and roles are provisioned by the BlueTeamX administrator.</small></form></main>;
+
+  return <main className="shell">
     <aside className="sidebar">
       <div className="brand"><span className="brand-mark">B</span><span>BlueTeam<span className="accent">X</span><small>SECURITY OPERATIONS</small></span></div>
       <div className="nav-label">WORKSPACE</div>
