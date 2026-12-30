@@ -140,7 +140,7 @@ export default function App() {
           <article className="stat-card"><span>Total events</span><strong>{metrics.total_events}</strong><small>Ingested telemetry records</small></article>
           <article className="stat-card"><span>Total alerts</span><strong>{metrics.total_alerts}</strong><small>Detection findings</small></article>
           <article className="stat-card"><span>Open alerts</span><strong className="orange">{metrics.open_alerts}</strong><small>Require analyst review</small></article>
-          <article className="stat-card"><span>Detection rules</span><strong>04</strong><small>Enabled on ingestion</small></article>
+          <article className="stat-card"><span>Detection rules</span><strong>07</strong><small>Enabled on ingestion</small></article>
         </section>
         <section className="overview-grid">
           <div className="panel"><div className="panel-head"><div><div className="eyebrow">DETECTION MONITOR</div><h2>Latest alerts</h2></div><button onClick={()=>setTab("alerts")}>View queue →</button></div><AlertTable rows={alerts.slice(0,6)} onChange={changeAlert} onIncident={promoteAlert}/></div>
