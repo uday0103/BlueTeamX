@@ -13,6 +13,7 @@ client = TestClient(app, headers={"X-API-Key": "test-key"})
 
 def setup_function():
     main.API_KEY = "test-key"
+    main.ADMIN_API_KEY = ""
     EVENTS.clear()
     ALERTS.clear()
     main.INCIDENTS.clear()
@@ -194,3 +195,12 @@ def test_pcap_analysis_flags_broad_syn_port_sweep():
     finding = response.json()["findings"][0]
     assert finding["rule_id"] == "PCAP-SCAN-001"
     assert finding["distinct_destination_ports"] == 20
+
+
+def test_destructive_clear_requires_separate_admin_key():
+    main.ADMIN_API_KEY = "admin-key"
+    operator_attempt = client.delete("/api/v1/data?confirm=true")
+    assert operator_attempt.status_code == 403
+    admin_client = TestClient(app, headers={"X-API-Key": "admin-key"})
+    missing_confirmation = admin_client.delete("/api/v1/data")
+    assert missing_confirmation.status_code == 400
