@@ -2,10 +2,11 @@ import os
 from collections import Counter
 from datetime import datetime, timezone
 from typing import Literal
+import hmac
 
 import psycopg
 from psycopg.types.json import Jsonb
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -35,12 +36,21 @@ app.add_middleware(
 )
 
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+API_KEY = os.getenv("BLUETEAMX_API_KEY", "").strip()
 EVENTS: list[SecurityEvent] = []
 ALERTS: list[Alert] = []
 
 
 class AlertUpdate(BaseModel):
     status: Literal["New", "In Progress", "Closed"]
+
+
+def require_api_key(x_api_key: str = Header(default="", alias="X-API-Key")) -> None:
+    """Fail closed until an operator configures a server-side API key."""
+    if not API_KEY:
+        raise HTTPException(status_code=503, detail="Write access is disabled: configure BLUETEAMX_API_KEY")
+    if not x_api_key or not hmac.compare_digest(x_api_key, API_KEY):
+        raise HTTPException(status_code=401, detail="A valid X-API-Key header is required")
 
 
 def db_connection():
@@ -128,6 +138,7 @@ def root():
 def health():
     return {
         "status": "healthy",
+        "write_access": "enabled" if API_KEY else "locked",
         "storage": "supabase-postgres" if DATABASE_URL else "in-memory",
         "events": len(EVENTS),
         "alerts": len(ALERTS),
@@ -135,7 +146,7 @@ def health():
 
 
 @app.post("/api/v1/events", response_model=list[Alert])
-def ingest_events(events: list[SecurityEvent]):
+def ingest_events(events: list[SecurityEvent], _auth: None = Depends(require_api_key)):
     if not 1 <= len(events) <= 1000:
         raise HTTPException(status_code=422, detail="Submit between 1 and 1000 events per batch")
     existing_ids = {event.event_id for event in EVENTS}
@@ -148,7 +159,7 @@ def ingest_events(events: list[SecurityEvent]):
 
 
 @app.post("/api/v1/events/single", response_model=list[Alert])
-def ingest_single_event(event: SecurityEvent):
+def ingest_single_event(event: SecurityEvent, _auth: None = Depends(require_api_key)):
     if any(existing.event_id == event.event_id for existing in EVENTS):
         raise HTTPException(status_code=409, detail="Duplicate event_id")
     persist_events([event])
@@ -194,7 +205,7 @@ def list_alerts(
 
 
 @app.patch("/api/v1/alerts/{alert_id}")
-def update_alert(alert_id: str, update: AlertUpdate):
+def update_alert(alert_id: str, update: AlertUpdate, _auth: None = Depends(require_api_key)):
     for alert in ALERTS:
         if alert.alert_id == alert_id:
             alert.status = update.status
@@ -227,7 +238,7 @@ def metrics():
 
 
 @app.delete("/api/v1/data")
-def clear_workspace(confirm: bool = False):
+def clear_workspace(confirm: bool = False, _auth: None = Depends(require_api_key)):
     if not confirm:
         raise HTTPException(status_code=400, detail="Set confirm=true to clear all events and alerts")
     if DATABASE_URL:
