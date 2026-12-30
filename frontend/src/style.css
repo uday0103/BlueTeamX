@@ -14,3 +14,23 @@ button:disabled{opacity:.48;cursor:not-allowed}
 .table-wrap td small{overflow-wrap:anywhere}
 .panel-head button{white-space:nowrap}
 @media(max-width:700px){.content{padding:22px 13px}.topbar{gap:12px}.topbar h1{font-size:24px}.table-wrap{margin-left:-4px;margin-right:-4px}.table-wrap table{min-width:700px}.table-wrap td{padding:11px 8px}}
+
+/* Overview: keep the latest alert queue visible without horizontal scrolling. */
+.overview-grid{grid-template-columns:minmax(0,2.65fr) minmax(205px,.75fr);align-items:stretch;gap:14px}
+.overview-alert-list{margin-top:12px}
+.overview-alert{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid #1d2a3d}
+.overview-alert:last-child{border-bottom:0;padding-bottom:2px}
+.overview-alert-main{display:flex;align-items:flex-start;gap:12px;min-width:0}
+.overview-alert-main>div{min-width:0}
+.overview-alert-main strong{display:block;color:#e1ebf8;font-size:12px;line-height:1.45;margin:0 0 4px}
+.overview-alert-main small{display:block;color:#8193aa;font-size:10px;line-height:1.45;overflow-wrap:anywhere}
+.overview-alert-main .mono{margin-top:4px;color:#8fb2c9;font:9px 'DM Mono',monospace}
+.overview-alert-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}
+.overview-alert-actions select{min-width:105px;max-width:118px;background:#091321;border:1px solid #2a4059;border-radius:7px;color:#dce7f5;padding:8px 7px;font:10px Manrope}
+.overview-alert-actions button{font-size:10px;padding:8px 9px;white-space:nowrap}
+.overview-sources h2{font-size:16px}
+.overview-sources .source-total{font:10px 'DM Mono',monospace;color:#6f88a4;margin-top:18px;padding-bottom:10px;border-bottom:1px solid #1d2a3d}
+.overview-sources .source-row{padding:11px 1px;font-size:11px}
+@media(max-width:1150px){.overview-grid{grid-template-columns:minmax(0,2fr) minmax(190px,.8fr)}.overview-alert{grid-template-columns:1fr;gap:8px}.overview-alert-actions{justify-content:flex-start}}
+@media(max-width:900px){.overview-grid{grid-template-columns:1fr}.overview-alert{grid-template-columns:minmax(0,1fr) auto}.overview-alert-actions{justify-content:flex-end}}
+@media(max-width:600px){.overview-alert{grid-template-columns:1fr}.overview-alert-actions{justify-content:flex-start}}
