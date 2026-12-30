@@ -7,6 +7,9 @@ from app.models import Alert, SecurityEvent
 
 KNOWN_BAD_IPS = {ip.strip() for ip in os.getenv("BLUETEAMX_IOCS", "").split(",") if ip.strip()}
 SUSPICIOUS_PROCESS_NAMES = {"mimikatz.exe", "psexec.exe", "nc.exe"}
+ENCODED_COMMAND_MARKERS = ("encodedcommand", " -enc ", " -encodedcommand ")
+REMOTE_ACCESS_PROCESSES = {"psexec.exe", "wmic.exe", "winrs.exe"}
+DNS_TUNNEL_LABEL_LENGTH = 45
 
 
 def _alert(rule_id: str, title: str, description: str, severity: str,
@@ -50,8 +53,8 @@ def detect_suspicious_process(events: list[SecurityEvent]) -> list[Alert]:
     alerts = []
     for event in events:
         process = (event.process_name or "").lower()
-        command = (event.command_line or "").lower()
-        if process in SUSPICIOUS_PROCESS_NAMES or "encodedcommand" in command:
+        command = f" {(event.command_line or '').lower()} "
+        if process in SUSPICIOUS_PROCESS_NAMES or any(marker in command for marker in ENCODED_COMMAND_MARKERS):
             alerts.append(_alert(
                 "BTX-PROC-001", "Suspicious process execution",
                 f"Review process {event.process_name or 'unknown'} on {event.host}. "
@@ -66,13 +69,13 @@ def detect_ioc_match(events: list[SecurityEvent]) -> list[Alert]:
     for event in events:
         matched = []
         if event.source_ip and str(event.source_ip) in KNOWN_BAD_IPS:
-            matched.append(f"IP {event.source_ip}")
+            matched.append(f"source IP {event.source_ip}")
         if event.destination_ip and str(event.destination_ip) in KNOWN_BAD_IPS:
-            matched.append(f"IP {event.destination_ip}")
+            matched.append(f"destination IP {event.destination_ip}")
         if matched:
             alerts.append(_alert(
                 "BTX-IOC-001", "Known IOC observed",
-                "Matched local demonstration IOC: " + ", ".join(matched),
+                "Matched configured local IOC: " + ", ".join(matched),
                 "High", ["T1071"], [event],
             ))
     return alerts
@@ -99,11 +102,68 @@ def detect_port_scan(events: list[SecurityEvent], threshold: int = 10) -> list[A
     return alerts
 
 
+def detect_privilege_escalation(events: list[SecurityEvent]) -> list[Alert]:
+    """Detect normalized privilege-change events from endpoint or identity telemetry."""
+    matches = [
+        event for event in events
+        if event.event_type.lower() in {
+            "privilege_escalation", "user_added_to_admin_group",
+            "account_added_to_privileged_group", "sudo_privilege_grant",
+        }
+    ]
+    return [
+        _alert(
+            "BTX-ID-001", "Privileged account or group change",
+            f"Privileged access change observed on {event.host} for "
+            f"{event.username or 'an unspecified account'}. Validate the actor and change request.",
+            "High", ["T1098", "T1078"], [event],
+        )
+        for event in matches
+    ]
+
+
+def detect_remote_execution(events: list[SecurityEvent]) -> list[Alert]:
+    """Flag common remote execution utilities when paired with remote execution telemetry."""
+    alerts = []
+    for event in events:
+        process = (event.process_name or "").lower()
+        event_type = event.event_type.lower()
+        if process in REMOTE_ACCESS_PROCESSES and event_type in {
+            "process_start", "process_creation", "remote_execution",
+        }:
+            alerts.append(_alert(
+                "BTX-LAT-001", "Remote execution utility observed",
+                f"{process} executed on {event.host}; verify the source, target and approved change.",
+                "Medium", ["T1021", "T1569"], [event],
+            ))
+    return alerts
+
+
+def detect_dns_anomaly(events: list[SecurityEvent]) -> list[Alert]:
+    """Flag unusually long DNS labels as a triage lead, not proof of tunnelling."""
+    alerts = []
+    for event in events:
+        domain = (event.domain or "").strip().rstrip(".")
+        labels = domain.split(".") if domain else []
+        if any(len(label) >= DNS_TUNNEL_LABEL_LENGTH for label in labels):
+            alerts.append(_alert(
+                "BTX-DNS-001", "Unusually long DNS query label",
+                f"DNS query on {event.host} contains a label of at least "
+                f"{DNS_TUNNEL_LABEL_LENGTH} characters ({domain[:180]}). Review query volume and entropy.",
+                "Medium", ["T1071.004"], [event],
+            ))
+    return alerts
+
+
 def run_detections(events: list[SecurityEvent]) -> list[Alert]:
-    """Run all MVP rules against the supplied event batch."""
-    return (
-        detect_brute_force(events)
-        + detect_suspicious_process(events)
-        + detect_ioc_match(events)
-        + detect_port_scan(events)
+    """Run all enabled, explainable MVP rules against the supplied event set."""
+    detectors = (
+        detect_brute_force,
+        detect_suspicious_process,
+        detect_ioc_match,
+        detect_port_scan,
+        detect_privilege_escalation,
+        detect_remote_execution,
+        detect_dns_anomaly,
     )
+    return [alert for detector in detectors for alert in detector(events)]
