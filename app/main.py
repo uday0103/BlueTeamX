@@ -400,6 +400,13 @@ def list_detection_rules():
             "mitre_attack": ["T1071.004"],
             "description": "DNS query contains a label of at least 45 characters; analyst validation required.",
         },
+        {
+            "rule_id": "BTX-EXF-001",
+            "name": "Large outbound data transfer indicator",
+            "severity": "Medium",
+            "mitre_attack": ["T1048"],
+            "description": "A normalized outbound transfer event reports at least 100 MiB sent; analyst validation required.",
+        },
     ]
 
 
