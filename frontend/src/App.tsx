@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";\nimport type { FormEvent } from "react";
 
 type EventRecord = {
   event_id: string; timestamp: string; source: string; event_type: string;
@@ -60,7 +60,7 @@ export default function App() {
     `${e.host} ${e.event_type} ${e.username || ""} ${e.source_ip || ""} ${e.process_name || ""}`.toLowerCase().includes(query.toLowerCase())
   ), [events, query]);
 
-  async function submitEvent(e: React.FormEvent) {
+  async function submitEvent(e: FormEvent) {
     e.preventDefault(); setBusy(true); setMessage("");
     const payload = { ...form, source_ip: form.source_ip || null, destination_ip: form.destination_ip || null,
       username: form.username || null, process_name: form.process_name || null, command_line: form.command_line || null,
