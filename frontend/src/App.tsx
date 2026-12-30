@@ -78,9 +78,11 @@ export default function App() {
   async function signIn(e: FormEvent) {
     e.preventDefault(); if (!supabase) { setMessage("Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in the frontend environment."); return; }
     setAuthBusy(true); setMessage("");
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) setMessage(error.message); else { setPassword(""); setMessage("Signed in successfully."); }
-    setAuthBusy(false);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) setMessage(error.message); else { setPassword(""); setMessage("Signed in successfully."); }
+    } catch { setMessage("Authentication service is unavailable. Try again shortly."); }
+    finally { setAuthBusy(false); }
   }
 
   async function signOut() { if (supabase) await supabase.auth.signOut(); setSession(null); setAlerts([]); setEvents([]); setIncidents([]); }
