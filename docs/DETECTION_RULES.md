@@ -1,18 +1,18 @@
-# MVP Detection Rules
+# BlueTeamX Detection Rules
 
-These rules are intentionally small, explainable demonstrations. They are not a substitute for vendor SIEM rules or a complete threat-detection program.
-
-| Rule ID | Capability | Initial logic | MITRE ATT&CK |
+| Rule ID | Logic | Severity | MITRE ATT&CK |
 |---|---|---|---|
-| BTX-AUTH-001 | Brute-force | At least five failed logins for one source IP and username within five minutes | T1110 |
-| BTX-PROC-001 | Suspicious process | Known process names or an encoded-command indicator | T1059 |
-| BTX-IOC-001 | IOC matching | Source/destination IP matches a local demonstration IOC list | T1071 |
-| BTX-NET-001 | Scan indicator | At least ten distinct destination IPs from one source with connection-attempt events | T1046 |
+| BTX-AUTH-001 | Five or more failed logins for one source IP and username within five minutes | High | T1110 |
+| BTX-PROC-001 | Configured suspicious process names or encoded-command indicator | High | T1059 |
+| BTX-IOC-001 | Source or destination IP matches `BLUETEAMX_IOCS` | High | Context-dependent |
+| BTX-NET-001 | Ten or more distinct destination IPs from one source in connection-attempt events | Medium | T1046 |
+
+## Configuration
+Set `BLUETEAMX_IOCS` to a comma-separated list of authorized indicators. It is empty by default; no demonstration IOC records are preloaded.
 
 ## Limitations
-
-- IOC values in the source are documentation/test indicators, not live threat intelligence.
-- Port-scan logic currently counts distinct destination IPs, not destination ports. It is a simplified network-scan indicator.
-- Process-name and command-line matches can produce false positives.
-- Rules require environment-specific tuning and negative testing before operational use.
-- MITRE mappings are contextual references, not proof that a technique occurred.
+- These are explainable starter heuristics, not production detection content.
+- Network scan rule counts destination IPs, not destination ports.
+- Process and command-line matching may produce false positives.
+- IOC matches depend on analyst-supplied indicators and do not use a live threat-intelligence feed.
+- MITRE ATT&CK IDs provide context and do not prove a technique occurred.
