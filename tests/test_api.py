@@ -1,4 +1,7 @@
 from datetime import datetime, timedelta, timezone
+from io import BytesIO
+
+import dpkt
 
 from fastapi.testclient import TestClient
 
@@ -137,4 +140,38 @@ def test_alert_can_be_promoted_to_incident():
 def test_incident_writes_require_api_key():
     unauthenticated = TestClient(app)
     response = unauthenticated.post("/api/v1/incidents", json={"title":"Test incident","severity":"Low"})
+    assert response.status_code == 401
+
+
+def make_test_pcap():
+    buffer = BytesIO()
+    writer = dpkt.pcap.Writer(buffer)
+    tcp = dpkt.tcp.TCP(sport=51515, dport=443, flags=dpkt.tcp.TH_SYN)
+    ip = dpkt.ip.IP(src=b"\\xcb\\x00\\x71\\x0a", dst=b"\\xcb\\x00\\x71\\x14", p=dpkt.ip.IP_PROTO_TCP, data=tcp)
+    ip.len = len(ip)
+    eth = dpkt.ethernet.Ethernet(src=b"\\x00\\x11\\x22\\x33\\x44\\x55", dst=b"\\x66\\x77\\x88\\x99\\xaa\\xbb", type=dpkt.ethernet.ETH_TYPE_IP, data=ip)
+    writer.writepkt(eth.pack(), ts=1700000000)
+    writer.close()
+    return buffer.getvalue()
+
+
+def test_pcap_analysis_returns_packet_metadata():
+    response = client.post("/api/v1/pcap/analyze", files={"file": ("lab.pcap", make_test_pcap(), "application/vnd.tcpdump.pcap")})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["packet_count"] == 1
+    assert result["protocol_counts"]["tcp"] == 1
+    assert result["top_talkers"][0]["ip"] == "203.0.113.10"
+
+
+def test_pcap_analysis_rejects_unsupported_file_and_bad_capture():
+    wrong_type = client.post("/api/v1/pcap/analyze", files={"file": ("capture.txt", b"not a capture", "text/plain")})
+    assert wrong_type.status_code == 415
+    malformed = client.post("/api/v1/pcap/analyze", files={"file": ("capture.pcap", b"not a capture", "application/octet-stream")})
+    assert malformed.status_code == 400
+
+
+def test_pcap_analysis_requires_api_key():
+    unauthenticated = TestClient(app)
+    response = unauthenticated.post("/api/v1/pcap/analyze", files={"file": ("capture.pcap", make_test_pcap(), "application/octet-stream")})
     assert response.status_code == 401
