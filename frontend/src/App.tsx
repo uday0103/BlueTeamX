@@ -91,7 +91,7 @@ export default function App() {
       const parsed = JSON.parse(await file.text());
       const rows = Array.isArray(parsed) ? parsed : [parsed];
       const payload = rows.map((row: Record<string, unknown>) => ({ ...row, data_origin: row.data_origin ?? "real" }));
-      const r = await fetch(`${API}/api/v1/events`, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${session?.access_token || ""}` }, body: JSON.stringify(payload) });
+      const r = await fetch(`${API}/api/v1/events`, { method: "POST", headers: { "Content-Type": "application/json", "X-API-Key": apiKey }, body: JSON.stringify(payload) });
       const body = await r.json(); if (!r.ok) throw new Error(body.detail || "Import failed");
       setMessage(`Imported ${rows.length} events. ${body.length} alert(s) generated.`); await refresh(); setTab("events");
     } catch (err) { setMessage(err instanceof Error ? err.message : "Invalid JSON file"); }
