@@ -135,7 +135,7 @@ export default function App() {
   }
 
   async function promoteAlert(alertId:string) {
-    const r=await fetch(`${API}/api/v1/alerts/${alertId}/incident`,{method:"POST",headers:{"X-API-Key":session}});
+    const r=await fetch(`${API}/api/v1/alerts/${alertId}/incident`,{method:"POST",headers:{"Authorization":`Bearer ${session?.access_token || ""}`}});
     const body=await r.json(); if(!r.ok){setMessage(body.detail||"Could not create incident");return;}
     setMessage(`Incident ${body.incident_id} created or already linked.`); await refresh(); setTab("incidents");
   }
