@@ -155,6 +155,25 @@ def detect_dns_anomaly(events: list[SecurityEvent]) -> list[Alert]:
     return alerts
 
 
+def detect_large_outbound_transfer(events: list[SecurityEvent], threshold_bytes: int = 100 * 1024 * 1024) -> list[Alert]:
+    """Flag a single normalized outbound transfer at or above 100 MiB."""
+    alerts = []
+    for event in events:
+        if event.event_type.lower() not in {"outbound_transfer", "file_upload", "data_transfer"}:
+            continue
+        raw_size = event.details.get("bytes_sent", event.details.get("bytes_out", 0))
+        try:
+            size = int(raw_size)
+        except (TypeError, ValueError):
+            continue
+        if size >= threshold_bytes:
+            alerts.append(_alert(
+                "BTX-EXF-001", "Large outbound data transfer indicator",
+                f"{size:,} bytes reported as outbound from {event.host}. Validate destination, process, user and business purpose.",
+                "Medium", ["T1048"], [event],
+            ))
+    return alerts
+
 def run_detections(events: list[SecurityEvent]) -> list[Alert]:
     """Run all enabled, explainable MVP rules against the supplied event set."""
     detectors = (
@@ -165,5 +184,6 @@ def run_detections(events: list[SecurityEvent]) -> list[Alert]:
         detect_privilege_escalation,
         detect_remote_execution,
         detect_dns_anomaly,
+        detect_large_outbound_transfer,
     )
     return [alert for detector in detectors for alert in detector(events)]
