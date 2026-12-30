@@ -1,4 +1,5 @@
-import os\nfrom collections import defaultdict
+import os
+from collections import defaultdict
 from datetime import timedelta
 
 from app.models import Alert, SecurityEvent
