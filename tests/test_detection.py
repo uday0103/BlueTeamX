@@ -1,6 +1,6 @@
 from datetime import datetime, timezone, timedelta
 
-from app.detection import (
+import app.detection as detection\n\nfrom app.detection import (
     detect_brute_force,
     detect_ioc_match,
     detect_port_scan,
