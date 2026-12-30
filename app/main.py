@@ -264,6 +264,7 @@ def list_events(
     search: str | None = None,
     source: str | None = None,
     limit: int = Query(default=500, ge=1, le=5000),
+    _auth: dict = Depends(require_api_key),
 ):
     result = EVENTS
     if source:
@@ -283,6 +284,7 @@ def list_alerts(
     severity: str | None = None,
     search: str | None = None,
     limit: int = Query(default=500, ge=1, le=5000),
+    _auth: dict = Depends(require_api_key),
 ):
     result = ALERTS
     if status:
@@ -376,7 +378,7 @@ async def analyze_pcap(file: UploadFile = File(...), _auth: None = Depends(requi
 
 
 @app.get("/api/v1/rules")
-def list_detection_rules(, _auth: dict = Depends(require_api_key)):
+def list_detection_rules(_auth: dict = Depends(require_api_key)):
     """Expose enabled rules and their analyst-facing MITRE mappings."""
     return [
         {
@@ -432,7 +434,7 @@ def list_detection_rules(, _auth: dict = Depends(require_api_key)):
 
 
 @app.get("/api/v1/metrics")
-def metrics(, _auth: dict = Depends(require_api_key)):
+def metrics(_auth: dict = Depends(require_api_key)):
     by_severity = Counter(a.severity for a in ALERTS)
     by_status = Counter(a.status for a in ALERTS)
     by_source = Counter(e.source for e in EVENTS)
