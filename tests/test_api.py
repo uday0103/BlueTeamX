@@ -175,3 +175,23 @@ def test_pcap_analysis_requires_api_key():
     unauthenticated = TestClient(app)
     response = unauthenticated.post("/api/v1/pcap/analyze", files={"file": ("capture.pcap", make_test_pcap(), "application/octet-stream")})
     assert response.status_code == 401
+
+
+def make_syn_scan_pcap():
+    buffer = BytesIO()
+    writer = dpkt.pcap.Writer(buffer)
+    for port in range(30000, 30020):
+        tcp = dpkt.tcp.TCP(sport=51515, dport=port, flags=dpkt.tcp.TH_SYN)
+        ip = dpkt.ip.IP(src=b"\\xcb\\x00\\x71\\x0a", dst=b"\\xcb\\x00\\x71\\x14", p=dpkt.ip.IP_PROTO_TCP, data=tcp)
+        ip.len = len(ip)
+        eth = dpkt.ethernet.Ethernet(type=dpkt.ethernet.ETH_TYPE_IP, data=ip)
+        writer.writepkt(eth.pack(), ts=1700000000 + port)
+    return buffer.getvalue()
+
+
+def test_pcap_analysis_flags_broad_syn_port_sweep():
+    response = client.post("/api/v1/pcap/analyze", files={"file": ("scan.pcap", make_syn_scan_pcap(), "application/octet-stream")})
+    assert response.status_code == 200
+    finding = response.json()["findings"][0]
+    assert finding["rule_id"] == "PCAP-SCAN-001"
+    assert finding["distinct_destination_ports"] == 20
