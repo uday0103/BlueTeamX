@@ -1,0 +1,1 @@
+"""BlueTeamX endpoint collectors."""
