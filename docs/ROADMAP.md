@@ -6,18 +6,18 @@
 - [x] Four initial demonstration detection rules
 - [x] API and detection tests
 - [ ] Run tests and verify local setup
-- [ ] Add SOC dashboard
+- [x] Add SOC dashboard
 
 ## Future releases
-- [ ] Windows Event Log and Sysmon parsers
+- [x] Starter Windows Event Log and Sysmon collector
 - [ ] Linux authentication log parser
-- [ ] DNS threat indicators
-- [ ] Privilege escalation, malware, persistence and lateral-movement detections
+- [x] DNS query anomaly heuristic
+- [x] Privileged-group change and remote-execution starter detections
 - [ ] Data-exfiltration indicators and multi-event correlation
 - [ ] Full MITRE ATT&CK mapping coverage
-- [ ] Incident workflow and evidence export
-- [ ] PCAP analysis and Zeek/Suricata integrations
-- [ ] Persistent database and authentication
+- [x] Incident workflow with alert and event evidence links (evidence export remains planned)
+- [x] PCAP/PCAPNG metadata analysis (Zeek/Suricata integrations remain planned)
+- [x] Supabase persistence and shared API-key write protection (per-user authentication/RBAC remains planned)
 - [ ] Agent-based telemetry collection
 
 Do not describe roadmap items as implemented until code and tests support the claim.
