@@ -50,6 +50,11 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     if (!API) { setApiState("offline"); return; }
+    if (!session) {
+      try { const health = await fetch(`${API}/health`); setApiState(health.ok ? "online" : "offline"); }
+      catch { setApiState("offline"); }
+      return;
+    }
     try {
       const [h, a, e, m, inc] = await Promise.all([
         fetch(`${API}/health`), fetch(`${API}/api/v1/alerts`, { headers: { Authorization: `Bearer ${session.access_token}` } }),
@@ -141,7 +146,7 @@ export default function App() {
   }
 
   async function changeAlert(alertId: string, next: Alert["status"]) {
-    const r = await fetch(`${API}/api/v1/alerts/${alertId}`, { method: "PATCH", headers: { "Content-Type": "application/json", "X-API-Key": session?.access_token || "" }, body: JSON.stringify({ status: next }) });
+    const r = await fetch(`${API}/api/v1/alerts/${alertId}`, { method: "PATCH", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${session?.access_token || ""}` }, body: JSON.stringify({ status: next }) });
     if (!r.ok) { setMessage("Could not update alert status"); return; } await refresh();
   }
 
