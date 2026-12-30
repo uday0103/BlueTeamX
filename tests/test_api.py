@@ -12,6 +12,7 @@ def setup_function():
     main.API_KEY = "test-key"
     EVENTS.clear()
     ALERTS.clear()
+    main.INCIDENTS.clear()
 
 
 def event_payload(**overrides):
@@ -107,3 +108,33 @@ def test_detection_rule_catalog_exposes_enabled_rules_and_mitre():
     assert len(rules) == 7
     assert "T1098" in rules["BTX-ID-001"]["mitre_attack"]
     assert "T1071.004" in rules["BTX-DNS-001"]["mitre_attack"]
+
+
+def test_incident_can_be_created_updated_and_noted():
+    created = client.post("/api/v1/incidents", json={"title":"Suspicious endpoint activity","description":"Investigate endpoint telemetry","severity":"High"})
+    assert created.status_code == 200
+    incident = created.json()
+    assert incident["status"] == "Open"
+    updated = client.patch(f"/api/v1/incidents/{incident['incident_id']}", json={"status":"Investigating","assignee":"SOC Analyst"})
+    assert updated.status_code == 200
+    assert updated.json()["status"] == "Investigating"
+    noted = client.post(f"/api/v1/incidents/{incident['incident_id']}/notes", json={"note":"Validated source host and collected event evidence."})
+    assert noted.status_code == 200
+    assert len(noted.json()["analyst_notes"]) == 1
+    assert client.get("/api/v1/incidents?status=Investigating").json()[0]["incident_id"] == incident["incident_id"]
+
+
+def test_alert_can_be_promoted_to_incident():
+    now = datetime.now(timezone.utc)
+    payload = [event_payload(event_id=f"bf-{i}", timestamp=(now + timedelta(seconds=i)).isoformat()) for i in range(5)]
+    alert = client.post("/api/v1/events", json=payload).json()[0]
+    response = client.post(f"/api/v1/alerts/{alert['alert_id']}/incident")
+    assert response.status_code == 200
+    assert alert["alert_id"] in response.json()["alert_ids"]
+    assert len(response.json()["event_ids"]) == 5
+
+
+def test_incident_writes_require_api_key():
+    unauthenticated = TestClient(app)
+    response = unauthenticated.post("/api/v1/incidents", json={"title":"Test incident","severity":"Low"})
+    assert response.status_code == 401
