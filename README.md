@@ -49,7 +49,10 @@ The API uses a server-side `DATABASE_URL` environment variable. The database pas
 | BTX-AUTH-001 | Five or more authentication failures for the same source IP and username within five minutes | T1110 |
 | BTX-PROC-001 | Configured suspicious process names or an encoded-command indicator | T1059 |
 | BTX-IOC-001 | Source or destination IP matches an operator-configured `BLUETEAMX_IOCS` list | T1071 |
-| BTX-NET-001 | Connection-attempt events from one source reach ten or more distinct destination IPs | T1046 |\n| BTX-ID-001 | Privileged account or group membership change | T1098, T1078 |\n| BTX-LAT-001 | Remote execution utilities observed with process or remote-execution telemetry | T1021, T1569 |\n| BTX-DNS-001 | DNS query contains a label of at least 45 characters; analyst validation required | T1071.004 |
+| BTX-NET-001 | Connection-attempt events from one source reach ten or more distinct destination IPs | T1046 |
+| BTX-ID-001 | Privileged account or group membership change | T1098, T1078 |
+| BTX-LAT-001 | Remote execution utilities observed with process or remote-execution telemetry | T1021, T1569 |
+| BTX-DNS-001 | DNS query contains a label of at least 45 characters; analyst validation required | T1071.004 |
 
 These are starter heuristics, not a substitute for a tuned production detection engineering programme. Validate alert context before taking action. The IOC list is empty by default.
 
@@ -62,8 +65,15 @@ These are starter heuristics, not a substitute for a tuned production detection 
 | POST | `/api/v1/events/single` | Ingest one normalized event |
 | POST | `/api/v1/events` | Ingest a batch of 1–1,000 events |
 | GET | `/api/v1/events` | List/search events |
-| GET | `/api/v1/alerts` | List/filter alerts |\n| POST | `/api/v1/pcap/analyze` | Analyze an authorized PCAP/PCAPNG capture (20 MiB max) |\n| GET | `/api/v1/rules` | List detection rules and MITRE mappings |
-| PATCH | `/api/v1/alerts/{alert_id}` | Update alert triage status |\n| GET | `/api/v1/incidents` | List/filter incidents |\n| POST | `/api/v1/incidents` | Create an incident |\n| POST | `/api/v1/alerts/{alert_id}/incident` | Promote an alert to an incident |\n| PATCH | `/api/v1/incidents/{incident_id}` | Update incident details and status |\n| POST | `/api/v1/incidents/{incident_id}/notes` | Add an analyst note |
+| GET | `/api/v1/alerts` | List/filter alerts |
+| POST | `/api/v1/pcap/analyze` | Analyze an authorized PCAP/PCAPNG capture (20 MiB max) |
+| GET | `/api/v1/rules` | List detection rules and MITRE mappings |
+| PATCH | `/api/v1/alerts/{alert_id}` | Update alert triage status |
+| GET | `/api/v1/incidents` | List/filter incidents |
+| POST | `/api/v1/incidents` | Create an incident |
+| POST | `/api/v1/alerts/{alert_id}/incident` | Promote an alert to an incident |
+| PATCH | `/api/v1/incidents/{incident_id}` | Update incident details and status |
+| POST | `/api/v1/incidents/{incident_id}/notes` | Add an analyst note |
 | GET | `/api/v1/metrics` | Dashboard metrics |
 | DELETE | `/api/v1/data?confirm=true` | Delete all events and alerts |
 
@@ -137,4 +147,6 @@ Apache-2.0. See [LICENSE](LICENSE).
 
 A starter PowerShell collector is available at [`collectors/windows_event_collector.ps1`](collectors/windows_event_collector.ps1).
 It normalizes selected Windows Security and Sysmon events and sends them to the authenticated ingestion API.
-See [Windows Collector Guide](docs/WINDOWS_COLLECTOR.md) for supported event IDs, setup and limitations.\n\nSee [PCAP Analysis Guide](docs/PCAP_ANALYSIS.md) for capture support, upload limits, output fields and analysis limitations.
+See [Windows Collector Guide](docs/WINDOWS_COLLECTOR.md) for supported event IDs, setup and limitations.
+
+See [PCAP Analysis Guide](docs/PCAP_ANALYSIS.md) for capture support, upload limits, output fields and analysis limitations.
