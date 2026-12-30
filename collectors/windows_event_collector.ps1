@@ -133,11 +133,20 @@ if ($records.Count -eq 0) {
 
 $headers = @{ "X-API-Key" = $ApiKey; "Content-Type" = "application/json" }
 $sent = 0
-for ($offset = 0; $offset -lt $records.Count; $offset += $BatchSize) {
-    $last = [Math]::Min($offset + $BatchSize - 1, $records.Count - 1)
-    $batch = @($records[$offset..$last])
-    $body = ConvertTo-Json -InputObject $batch -Depth 12
-    Invoke-RestMethod -Method Post -Uri "$ApiBase/api/v1/events" -Headers $headers -Body $body -TimeoutSec 30 | Out-Null
-    $sent += $batch.Count
+$duplicates = 0
+foreach ($record in $records) {
+    $body = ConvertTo-Json -InputObject $record -Depth 12
+    try {
+        Invoke-RestMethod -Method Post -Uri "$ApiBase/api/v1/events/single" -Headers $headers -Body $body -TimeoutSec 30 | Out-Null
+        $sent++
+    } catch {
+        $status = $null
+        if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
+        if ($status -eq 409) {
+            $duplicates++
+            continue
+        }
+        throw
+    }
 }
-Write-Output "Submitted $sent Windows/Sysmon events to BlueTeamX."
+Write-Output "Submitted $sent Windows/Sysmon events; skipped $duplicates previously ingested records."
