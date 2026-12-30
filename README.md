@@ -21,7 +21,8 @@ BlueTeamX is a practical SOC monitoring and threat-detection workspace built wit
 - Dashboard metrics for events, alerts, severity, status, and telemetry sources.
 - PostgreSQL persistence for events, alerts, and incidents through Supabase.
 - GitHub Actions CI for Python tests and frontend production builds.
-- Fail-closed operator API-key protection for ingestion, alert updates, incident actions and PCAP analysis, with a separate administrator key required for destructive workspace clearing.
+- Supabase Auth sign-in with backend-verified analyst/admin roles; dashboard reads and writes require an authenticated session, and workspace clearing is admin-only.
+- Legacy API keys remain available for trusted Windows collector and service-to-service compatibility.
 
 ## Architecture
 
@@ -117,7 +118,7 @@ GitHub Actions runs backend tests and the frontend build on pushes to `main` and
 ## Security and limitations
 
 - This is a portfolio/lab MVP, not a production SIEM.
-- **The API does not yet provide per-user authentication or fine-grained RBAC.** Shared operator/admin API keys protect write actions, but read-only endpoints remain public. Do not expose it to untrusted users or send confidential telemetry.
+- Dashboard API access now requires Supabase Auth. The backend validates bearer tokens with Supabase Auth and reads analyst/admin roles from trusted `app_metadata`; user-editable `user_metadata` is never used for authorization.
 - The destructive clear-data endpoint is not protected by an application login. Do not treat it as safe for a public multi-user deployment.
 - Configure `CORS_ORIGINS` with only trusted frontend origins.
 - Do not submit credentials, personal information, or confidential production telemetry. Use systems you own or are authorized to monitor.
@@ -125,7 +126,7 @@ GitHub Actions runs backend tests and the frontend build on pushes to `main` and
 - Detection rules are intentionally small starter heuristics and need tuning, enrichment, and analyst validation.
 - The Render free service may spin down when idle; the first request after inactivity can be delayed.
 
-See [docs/SECURITY.md](docs/SECURITY.md), [docs/DETECTION_RULES.md](docs/DETECTION_RULES.md), and [docs/ROADMAP.md](docs/ROADMAP.md).
+See [Authentication and Roles](docs/AUTHENTICATION.md), [Security Notes](docs/SECURITY.md), [Detection Rules](docs/DETECTION_RULES.md), and [Roadmap](docs/ROADMAP.md).
 
 ## License
 
