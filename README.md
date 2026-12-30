@@ -17,6 +17,7 @@ BlueTeamX is a practical SOC monitoring and threat-detection workspace built wit
 - Alert queue with severity, MITRE ATT&CK technique references, search, filters, and New / In Progress / Closed triage states.
 - Incident management: promote alerts into incidents, link evidence event IDs, assign an analyst, track Open / Investigating / Contained / Resolved / Closed states, and add investigation notes.
 - Windows/Sysmon PowerShell collector for selected Security and Sysmon event IDs.
+- Authenticated PCAP/PCAPNG metadata analysis with a 20 MiB upload cap, protocol counts, top talkers, DNS questions, and basic SYN-scan heuristics.
 - Dashboard metrics for events, alerts, severity, status, and telemetry sources.
 - PostgreSQL persistence for events, alerts, and incidents through Supabase.
 - GitHub Actions CI for Python tests and frontend production builds.
@@ -60,7 +61,7 @@ These are starter heuristics, not a substitute for a tuned production detection 
 | POST | `/api/v1/events/single` | Ingest one normalized event |
 | POST | `/api/v1/events` | Ingest a batch of 1–1,000 events |
 | GET | `/api/v1/events` | List/search events |
-| GET | `/api/v1/alerts` | List/filter alerts |\n| GET | `/api/v1/rules` | List detection rules and MITRE mappings |
+| GET | `/api/v1/alerts` | List/filter alerts |\n| POST | `/api/v1/pcap/analyze` | Analyze an authorized PCAP/PCAPNG capture (20 MiB max) |\n| GET | `/api/v1/rules` | List detection rules and MITRE mappings |
 | PATCH | `/api/v1/alerts/{alert_id}` | Update alert triage status |\n| GET | `/api/v1/incidents` | List/filter incidents |\n| POST | `/api/v1/incidents` | Create an incident |\n| POST | `/api/v1/alerts/{alert_id}/incident` | Promote an alert to an incident |\n| PATCH | `/api/v1/incidents/{incident_id}` | Update incident details and status |\n| POST | `/api/v1/incidents/{incident_id}/notes` | Add an analyst note |
 | GET | `/api/v1/metrics` | Dashboard metrics |
 | DELETE | `/api/v1/data?confirm=true` | Delete all events and alerts |
@@ -135,4 +136,4 @@ Apache-2.0. See [LICENSE](LICENSE).
 
 A starter PowerShell collector is available at [`collectors/windows_event_collector.ps1`](collectors/windows_event_collector.ps1).
 It normalizes selected Windows Security and Sysmon events and sends them to the authenticated ingestion API.
-See [Windows Collector Guide](docs/WINDOWS_COLLECTOR.md) for supported event IDs, setup and limitations.
+See [Windows Collector Guide](docs/WINDOWS_COLLECTOR.md) for supported event IDs, setup and limitations.\n\nSee [PCAP Analysis Guide](docs/PCAP_ANALYSIS.md) for capture support, upload limits, output fields and analysis limitations.
