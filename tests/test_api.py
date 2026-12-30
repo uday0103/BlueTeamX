@@ -151,7 +151,6 @@ def make_test_pcap():
     ip.len = len(ip)
     eth = dpkt.ethernet.Ethernet(src=b"\\x00\\x11\\x22\\x33\\x44\\x55", dst=b"\\x66\\x77\\x88\\x99\\xaa\\xbb", type=dpkt.ethernet.ETH_TYPE_IP, data=ip)
     writer.writepkt(eth.pack(), ts=1700000000)
-    writer.close()
     return buffer.getvalue()
 
 
