@@ -299,6 +299,28 @@ def update_incident(incident_id: str, update: IncidentUpdate, _auth: None = Depe
     persist_incident(incident)
     return incident
 
+@app.get("/api/v1/incidents/{incident_id}/evidence")
+def export_incident_evidence(incident_id: str, _auth: None = Depends(require_api_key)):
+    """Return a portable JSON evidence bundle for an incident investigation."""
+    incident = next((item for item in INCIDENTS if item["incident_id"] == incident_id), None)
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    linked_alerts = [a.model_dump(mode="json") for a in ALERTS if a.alert_id in incident["alert_ids"]]
+    linked_events = [e.model_dump(mode="json") for e in EVENTS if e.event_id in incident["event_ids"]]
+    return {
+        "export_type": "blueteamx_incident_evidence",
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "incident": incident,
+        "alerts": linked_alerts,
+        "events": linked_events,
+        "evidence_summary": {
+            "linked_alert_count": len(linked_alerts),
+            "linked_event_count": len(linked_events),
+            "analyst_note_count": len(incident["analyst_notes"]),
+        },
+        "handling_note": "Preserve this export as investigation evidence. Validate timestamps and source integrity before external use.",
+    }
+
 @app.post("/api/v1/incidents/{incident_id}/notes")
 def add_incident_note(incident_id: str, payload: IncidentNote, _auth: None = Depends(require_api_key)):
     incident = next((i for i in INCIDENTS if i["incident_id"] == incident_id), None)
