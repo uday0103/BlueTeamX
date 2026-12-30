@@ -97,3 +97,13 @@ def test_write_endpoint_rejects_missing_api_key():
 def test_health_reports_write_access_state():
     response = client.get("/health")
     assert response.json()["write_access"] == "enabled"
+
+
+
+def test_detection_rule_catalog_exposes_enabled_rules_and_mitre():
+    response = client.get("/api/v1/rules")
+    assert response.status_code == 200
+    rules = {item["rule_id"]: item for item in response.json()}
+    assert len(rules) == 7
+    assert "T1098" in rules["BTX-ID-001"]["mitre_attack"]
+    assert "T1071.004" in rules["BTX-DNS-001"]["mitre_attack"]
