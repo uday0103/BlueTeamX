@@ -21,8 +21,7 @@ BlueTeamX is a practical SOC monitoring and threat-detection workspace built wit
 - Dashboard metrics for events, alerts, severity, status, and telemetry sources.
 - PostgreSQL persistence for events, alerts, and incidents through Supabase.
 - GitHub Actions CI for Python tests and frontend production builds.
-- Supabase Auth sign-in with backend-verified analyst/admin roles; dashboard reads and writes require an authenticated session, and workspace clearing is admin-only.
-- Legacy API keys remain available for trusted Windows collector and service-to-service compatibility.
+- No dashboard login is required. Read-only dashboard views are public; ingestion, alert updates, incident changes and PCAP analysis require the operator API key. Workspace clearing requires the separate admin key.
 
 ## Architecture
 
@@ -136,7 +135,7 @@ GitHub Actions runs backend tests and the frontend build on pushes to `main` and
 - Detection rules are intentionally small starter heuristics and need tuning, enrichment, and analyst validation.
 - The Render free service may spin down when idle; the first request after inactivity can be delayed.
 
-See [Authentication and Roles](docs/AUTHENTICATION.md), [Security Notes](docs/SECURITY.md), [Detection Rules](docs/DETECTION_RULES.md), and [Roadmap](docs/ROADMAP.md).
+See [Security Notes](docs/SECURITY.md), [Detection Rules](docs/DETECTION_RULES.md), and [Roadmap](docs/ROADMAP.md).
 
 ## License
 
