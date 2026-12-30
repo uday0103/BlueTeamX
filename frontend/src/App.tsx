@@ -27,7 +27,8 @@ const emptyEvent = {
 export default function App() {
   const [tab, setTab] = useState<"overview" | "alerts" | "events" | "ingest" | "incidents">("overview");
   const [alerts, setAlerts] = useState<Alert[]>([]);
-  const [events, setEvents] = useState<EventRecord[]>([]);\n  const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [events, setEvents] = useState<EventRecord[]>([]);
+  const [incidents, setIncidents] = useState<Incident[]>([]);
   const [metrics, setMetrics] = useState<Metrics>({ total_events: 0, total_alerts: 0, open_alerts: 0 });
   const [apiState, setApiState] = useState<"checking" | "online" | "offline">("checking");
   const [apiKey, setApiKey] = useState("");
@@ -89,7 +90,18 @@ export default function App() {
     finally { setBusy(false); if (fileRef.current) fileRef.current.value = ""; }
   }
 
-  async function promoteAlert(alertId:string) {\n    const r=await fetch(`${API}/api/v1/alerts/${alertId}/incident`,{method:"POST",headers:{"X-API-Key":apiKey}});\n    const body=await r.json(); if(!r.ok){setMessage(body.detail||"Could not create incident");return;}\n    setMessage(`Incident ${body.incident_id} created or already linked.`); await refresh(); setTab("incidents");\n  }\n\n  async function changeIncident(id:string,next:Incident["status"]) {\n    const r=await fetch(`${API}/api/v1/incidents/${id}`,{method:"PATCH",headers:{"Content-Type":"application/json","X-API-Key":apiKey},body:JSON.stringify({status:next})});\n    if(!r.ok){setMessage("Could not update incident");return;} await refresh();\n  }\n\n  async function changeAlert(alertId: string, next: Alert["status"]) {
+  async function promoteAlert(alertId:string) {
+    const r=await fetch(`${API}/api/v1/alerts/${alertId}/incident`,{method:"POST",headers:{"X-API-Key":apiKey}});
+    const body=await r.json(); if(!r.ok){setMessage(body.detail||"Could not create incident");return;}
+    setMessage(`Incident ${body.incident_id} created or already linked.`); await refresh(); setTab("incidents");
+  }
+
+  async function changeIncident(id:string,next:Incident["status"]) {
+    const r=await fetch(`${API}/api/v1/incidents/${id}`,{method:"PATCH",headers:{"Content-Type":"application/json","X-API-Key":apiKey},body:JSON.stringify({status:next})});
+    if(!r.ok){setMessage("Could not update incident");return;} await refresh();
+  }
+
+  async function changeAlert(alertId: string, next: Alert["status"]) {
     const r = await fetch(`${API}/api/v1/alerts/${alertId}`, { method: "PATCH", headers: { "Content-Type": "application/json", "X-API-Key": apiKey }, body: JSON.stringify({ status: next }) });
     if (!r.ok) { setMessage("Could not update alert status"); return; } await refresh();
   }
