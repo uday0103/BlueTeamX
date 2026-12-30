@@ -1,97 +1,139 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+type EventRecord = {
+  event_id: string; timestamp: string; source: string; event_type: string;
+  host: string; source_ip?: string | null; destination_ip?: string | null;
+  username?: string | null; process_name?: string | null; command_line?: string | null;
+  domain?: string | null; data_origin: string;
+};
 type Alert = {
-  alert_id: string;
-  rule_id: string;
-  title: string;
-  description: string;
+  alert_id: string; rule_id: string; title: string; description: string;
   severity: "Critical" | "High" | "Medium" | "Low" | "Informational";
-  mitre_attack: string[];
-  event_ids: string[];
-  created_at: string;
-  status: string;
+  mitre_attack: string[]; event_ids: string[]; created_at: string;
+  status: "New" | "In Progress" | "Closed";
+};
+type Metrics = {
+  total_events: number; total_alerts: number; open_alerts: number;
+  events_by_source?: Record<string, number>; alerts_by_severity?: Record<string, number>;
+};
+const API = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+const emptyEvent = {
+  source: "windows", event_type: "authentication_failure", host: "",
+  source_ip: "", destination_ip: "", username: "", process_name: "", command_line: "", domain: ""
 };
 
-type Metrics = { total_events: number; total_alerts: number; open_alerts: number };
-
-const API = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
-
 export default function App() {
+  const [tab, setTab] = useState<"overview" | "alerts" | "events" | "ingest">("overview");
   const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [events, setEvents] = useState<EventRecord[]>([]);
   const [metrics, setMetrics] = useState<Metrics>({ total_events: 0, total_alerts: 0, open_alerts: 0 });
   const [apiState, setApiState] = useState<"checking" | "online" | "offline">("checking");
   const [query, setQuery] = useState("");
   const [severity, setSeverity] = useState("All");
+  const [status, setStatus] = useState("All");
+  const [form, setForm] = useState(emptyEvent);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     if (!API) { setApiState("offline"); return; }
     try {
-      const [health, alertResponse, metricResponse] = await Promise.all([
-        fetch(`${API}/health`),
-        fetch(`${API}/api/v1/alerts`),
-        fetch(`${API}/api/v1/metrics`)
+      const [h, a, e, m] = await Promise.all([
+        fetch(`${API}/health`), fetch(`${API}/api/v1/alerts`),
+        fetch(`${API}/api/v1/events`), fetch(`${API}/api/v1/metrics`)
       ]);
-      if (!health.ok || !alertResponse.ok || !metricResponse.ok) throw new Error("API request failed");
-      setAlerts(await alertResponse.json());
-      setMetrics(await metricResponse.json());
+      if (![h, a, e, m].every(r => r.ok)) throw new Error("API request failed");
+      setAlerts(await a.json()); setEvents(await e.json()); setMetrics(await m.json());
       setApiState("online");
-    } catch {
-      setApiState("offline");
-    }
-  }
-
-  useEffect(() => {
-    refresh();
-    const timer = window.setInterval(refresh, 15000);
-    return () => window.clearInterval(timer);
+    } catch { setApiState("offline"); }
   }, []);
 
-  const filtered = useMemo(() => alerts.filter((a) => {
-    const matchesSeverity = severity === "All" || a.severity === severity;
+  useEffect(() => { refresh(); const id = window.setInterval(refresh, 12000); return () => window.clearInterval(id); }, [refresh]);
+
+  const filteredAlerts = useMemo(() => alerts.filter(a => {
     const text = `${a.title} ${a.description} ${a.rule_id}`.toLowerCase();
-    return matchesSeverity && text.includes(query.toLowerCase());
-  }), [alerts, severity, query]);
+    return (severity === "All" || a.severity === severity) &&
+      (status === "All" || a.status === status) && text.includes(query.toLowerCase());
+  }), [alerts, severity, status, query]);
+  const filteredEvents = useMemo(() => events.filter(e =>
+    `${e.host} ${e.event_type} ${e.username || ""} ${e.source_ip || ""} ${e.process_name || ""}`.toLowerCase().includes(query.toLowerCase())
+  ), [events, query]);
 
-  return (
-    <main className="shell">
-      <aside className="sidebar">
-        <div className="brand"><span className="brand-mark">B</span><span>BlueTeam<span className="accent">X</span><small>SECURITY OPERATIONS</small></span></div>
-        <div className="nav-label">WORKSPACE</div>
-        <div className="nav-item active">◈ <span>Overview</span></div>
-        <div className="nav-item">▤ <span>Alert queue</span></div>
-        <div className="nav-item">⌕ <span>Event explorer</span></div>
-        <div className="nav-item">◎ <span>Investigations</span></div>
-        <div className="sidebar-bottom"><span className="pulse"></span> SOC workspace <small>LOCAL MVP</small></div>
-      </aside>
+  async function submitEvent(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setMessage("");
+    const payload = { ...form, source_ip: form.source_ip || null, destination_ip: form.destination_ip || null,
+      username: form.username || null, process_name: form.process_name || null, command_line: form.command_line || null,
+      domain: form.domain || null, data_origin: "real" };
+    try {
+      const r = await fetch(`${API}/api/v1/events/single`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const body = await r.json(); if (!r.ok) throw new Error(body.detail || "Event submission failed");
+      setMessage(`Event ingested. ${body.length} alert(s) generated.`); setForm(emptyEvent); await refresh(); setTab("alerts");
+    } catch (err) { setMessage(err instanceof Error ? err.message : "Submission failed"); }
+    finally { setBusy(false); }
+  }
 
-      <section className="content">
-        <header className="topbar">
-          <div><div className="eyebrow">SECURITY OPERATIONS CENTER / OVERVIEW</div><h1>Good evening, Analyst</h1><p>Monitor detections and investigate security activity.</p></div>
-          <div className={`connection ${apiState}`}><i /> API {apiState === "checking" ? "CHECKING" : apiState.toUpperCase()}</div>
-        </header>
+  async function uploadFile(file?: File) {
+    if (!file) return; setBusy(true); setMessage("");
+    try {
+      const parsed = JSON.parse(await file.text());
+      const rows = Array.isArray(parsed) ? parsed : [parsed];
+      const payload = rows.map((row: Record<string, unknown>) => ({ ...row, data_origin: "real" }));
+      const r = await fetch(`${API}/api/v1/events`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const body = await r.json(); if (!r.ok) throw new Error(body.detail || "Import failed");
+      setMessage(`Imported ${rows.length} events. ${body.length} alert(s) generated.`); await refresh(); setTab("events");
+    } catch (err) { setMessage(err instanceof Error ? err.message : "Invalid JSON file"); }
+    finally { setBusy(false); if (fileRef.current) fileRef.current.value = ""; }
+  }
 
+  async function changeAlert(alertId: string, next: Alert["status"]) {
+    const r = await fetch(`${API}/api/v1/alerts/${alertId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: next }) });
+    if (!r.ok) { setMessage("Could not update alert status"); return; } await refresh();
+  }
+
+  const nav = [{id:"overview",label:"Overview",glyph:"◈"},{id:"alerts",label:"Alert queue",glyph:"▤"},{id:"events",label:"Event explorer",glyph:"⌕"},{id:"ingest",label:"Ingest events",glyph:"＋"}] as const;
+  return <main className="shell">
+    <aside className="sidebar">
+      <div className="brand"><span className="brand-mark">B</span><span>BlueTeam<span className="accent">X</span><small>SECURITY OPERATIONS</small></span></div>
+      <div className="nav-label">WORKSPACE</div>
+      {nav.map(n=><button key={n.id} className={`nav-item ${tab===n.id?"active":""}`} onClick={()=>{setTab(n.id);setQuery("");}}>{n.glyph}<span>{n.label}</span></button>)}
+      <div className="sidebar-bottom"><span className="pulse"></span> SOC workspace <small>LIVE TELEMETRY</small></div>
+    </aside>
+    <section className="content">
+      <header className="topbar"><div><div className="eyebrow">SECURITY OPERATIONS CENTER / {tab.toUpperCase()}</div><h1>{tab==="overview"?"Operations overview":tab==="alerts"?"Alert queue":tab==="events"?"Event explorer":"Event ingestion"}</h1><p>Ingest security telemetry, review detections and manage investigation status.</p></div><div className={`connection ${apiState}`}><i/> API {apiState.toUpperCase()}</div></header>
+      {apiState==="offline" && <div className="notice error">Backend unavailable. Check the Render API service and VITE_API_BASE_URL.</div>}
+      {message && <div className="notice">{message}<button onClick={()=>setMessage("")}>Dismiss</button></div>}
+      {tab==="overview" && <>
         <section className="stats">
-          <article className="stat-card"><span>Total events</span><strong>{metrics.total_events}</strong><small>Events received by API</small></article>
+          <article className="stat-card"><span>Total events</span><strong>{metrics.total_events}</strong><small>Ingested telemetry records</small></article>
           <article className="stat-card"><span>Total alerts</span><strong>{metrics.total_alerts}</strong><small>Detection findings</small></article>
           <article className="stat-card"><span>Open alerts</span><strong className="orange">{metrics.open_alerts}</strong><small>Require analyst review</small></article>
-          <article className="stat-card"><span>Detection rules</span><strong>04</strong><small>MVP rules configured</small></article>
+          <article className="stat-card"><span>Detection rules</span><strong>04</strong><small>Enabled on ingestion</small></article>
         </section>
+        <section className="overview-grid">
+          <div className="panel"><div className="panel-head"><div><div className="eyebrow">DETECTION MONITOR</div><h2>Latest alerts</h2></div><button onClick={()=>setTab("alerts")}>View queue →</button></div><AlertTable rows={alerts.slice(0,6)} onChange={changeAlert}/></div>
+          <div className="panel"><div className="eyebrow">INGESTION SOURCES</div><h2>Telemetry distribution</h2>{Object.entries(metrics.events_by_source||{}).length===0?<div className="empty">No telemetry received yet.</div>:Object.entries(metrics.events_by_source||{}).map(([k,v])=><div className="source-row" key={k}><span>{k}</span><strong>{v}</strong></div>)}</div>
+        </section>
+      </>}
+      {tab==="alerts" && <section className="panel"><div className="panel-head"><div><div className="eyebrow">DETECTION MONITOR</div><h2>All alerts ({filteredAlerts.length})</h2></div><button onClick={refresh}>↻ Refresh</button></div><div className="filters"><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search title, description or rule..."/><select value={severity} onChange={e=>setSeverity(e.target.value)}><option>All</option>{["Critical","High","Medium","Low","Informational"].map(x=><option key={x}>{x}</option>)}</select><select value={status} onChange={e=>setStatus(e.target.value)}><option>All</option>{["New","In Progress","Closed"].map(x=><option key={x}>{x}</option>)}</select></div><AlertTable rows={filteredAlerts} onChange={changeAlert}/></section>}
+      {tab==="events" && <section className="panel"><div className="panel-head"><div><div className="eyebrow">RAW TELEMETRY</div><h2>Ingested events ({filteredEvents.length})</h2></div><button onClick={()=>setTab("ingest")}>＋ Ingest events</button></div><div className="filters"><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search host, user, IP, event type..."/></div><div className="table-wrap"><table><thead><tr><th>TIME</th><th>SOURCE</th><th>EVENT</th><th>HOST</th><th>IDENTITY / IP</th><th>ORIGIN</th></tr></thead><tbody>{filteredEvents.map(e=><tr key={e.event_id}><td className="mono">{new Date(e.timestamp).toLocaleString()}</td><td>{e.source}</td><td><strong>{e.event_type}</strong></td><td>{e.host}</td><td className="mono">{e.username||e.source_ip||e.destination_ip||"—"}</td><td>{e.data_origin}</td></tr>)}</tbody></table></div>{filteredEvents.length===0&&<div className="empty">No events match this search.</div>}</section>}
+      {tab==="ingest" && <section className="ingest-grid"><form className="panel ingest-form" onSubmit={submitEvent}><div className="eyebrow">MANUAL EVENT SUBMISSION</div><h2>Submit security event</h2><p className="form-help">Enter a real or authorized lab observation. Required fields are marked.</p><div className="form-grid">
+        <label>Source<select value={form.source} onChange={e=>setForm({...form,source:e.target.value})}>{["windows","sysmon","linux","firewall","dns","network"].map(x=><option key={x}>{x}</option>)}</select></label>
+        <label>Event type *<input required value={form.event_type} onChange={e=>setForm({...form,event_type:e.target.value})}/></label>
+        <label>Hostname *<input required value={form.host} onChange={e=>setForm({...form,host:e.target.value})}/></label>
+        <label>Username<input value={form.username} onChange={e=>setForm({...form,username:e.target.value})}/></label>
+        <label>Source IP<input value={form.source_ip} onChange={e=>setForm({...form,source_ip:e.target.value})}/></label>
+        <label>Destination IP<input value={form.destination_ip} onChange={e=>setForm({...form,destination_ip:e.target.value})}/></label>
+        <label>Process name<input value={form.process_name} onChange={e=>setForm({...form,process_name:e.target.value})}/></label>
+        <label>Domain<input value={form.domain} onChange={e=>setForm({...form,domain:e.target.value})}/></label>
+        <label className="wide">Command line<input value={form.command_line} onChange={e=>setForm({...form,command_line:e.target.value})}/></label>
+      </div><button className="primary" disabled={busy||apiState!=="online"}>{busy?"Submitting...":"Submit event and run detections"}</button></form>
+      <div className="panel"><div className="eyebrow">BULK INGESTION</div><h2>Import JSON events</h2><p className="form-help">Upload a JSON object or an array of normalized event objects. Each event must include source, event_type and host.</p><button className="primary" disabled={busy||apiState!=="online"} onClick={()=>fileRef.current?.click()}>{busy?"Importing...":"Choose JSON file"}</button><input ref={fileRef} hidden type="file" accept=".json,application/json" onChange={e=>uploadFile(e.target.files?.[0])}/><div className="format-note">Supported sources: Windows, Sysmon, Linux, Firewall, DNS and Network. Invalid records are rejected with validation details.</div></div></section>}
+      <footer>BlueTeamX <span>·</span> SOC monitoring and detection workspace <span>·</span> Authorized telemetry only</footer>
+    </section>
+  </main>;
+}
 
-        <section className="panel">
-          <div className="panel-head"><div><div className="eyebrow">DETECTION MONITOR</div><h2>Recent alerts</h2></div><button onClick={refresh}>↻ Refresh</button></div>
-          <div className="filters">
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search alerts or rule IDs..." />
-            <select value={severity} onChange={(e) => setSeverity(e.target.value)}><option>All</option><option>Critical</option><option>High</option><option>Medium</option><option>Low</option><option>Informational</option></select>
-          </div>
-          {apiState === "offline" ? <div className="empty"><strong>API not connected</strong><span>Deploy the FastAPI service and set VITE_API_BASE_URL in Vercel to its URL.</span></div> :
-            filtered.length === 0 ? <div className="empty"><strong>No alerts to display</strong><span>Submit sample security events to the API to generate detection findings.</span></div> :
-            <div className="table-wrap"><table><thead><tr><th>SEVERITY</th><th>ALERT</th><th>RULE</th><th>MITRE ATT&CK</th><th>STATUS</th></tr></thead><tbody>
-              {filtered.map((a) => <tr key={a.alert_id}><td><span className={`severity ${a.severity.toLowerCase()}`}>{a.severity}</span></td><td><strong>{a.title}</strong><small>{a.description}</small></td><td className="mono">{a.rule_id}</td><td className="mono">{a.mitre_attack.join(", ") || "—"}</td><td><span className="status">{a.status}</span></td></tr>)}
-            </tbody></table></div>}
-          <div className="panel-foot">Auto-refreshes every 15 seconds · Alert data is currently held in backend memory.</div>
-        </section>
-        <footer>BlueTeamX <span>·</span> Practical SOC monitoring MVP <span>·</span> For authorized lab use</footer>
-      </section>
-    </main>
-  );
+function AlertTable({rows,onChange}:{rows:Alert[];onChange:(id:string,s:Alert["status"])=>void}) {
+  return <div className="table-wrap"><table><thead><tr><th>SEVERITY</th><th>ALERT / DESCRIPTION</th><th>RULE</th><th>MITRE ATT&CK</th><th>STATUS</th><th>UPDATE</th></tr></thead><tbody>{rows.map(a=><tr key={a.alert_id}><td><span className={`severity ${a.severity.toLowerCase()}`}>{a.severity}</span></td><td><strong>{a.title}</strong><small>{a.description}</small></td><td className="mono">{a.rule_id}</td><td className="mono">{a.mitre_attack.join(", ")||"—"}</td><td><span className="status">{a.status}</span></td><td><select aria-label={`Update ${a.title} status`} value={a.status} onChange={e=>onChange(a.alert_id,e.target.value as Alert["status"])}><option>New</option><option>In Progress</option><option>Closed</option></select></td></tr>)}</tbody></table>{rows.length===0&&<div className="empty">No alerts yet. Ingest security events to evaluate detection rules.</div>}</div>;
 }
