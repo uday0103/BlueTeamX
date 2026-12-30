@@ -7,12 +7,13 @@ import hmac
 
 import psycopg
 from psycopg.types.json import Jsonb
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from app.detection import run_detections
 from app.models import Alert, SecurityEvent
+from app.pcap import analyze_capture
 
 app = FastAPI(
     title="BlueTeamX API",
@@ -172,6 +173,7 @@ def health():
         "storage": "supabase-postgres" if DATABASE_URL else "in-memory",
         "events": len(EVENTS),
         "alerts": len(ALERTS),
+        "incidents": len(INCIDENTS),
     }
 
 
@@ -296,6 +298,23 @@ def add_incident_note(incident_id: str, payload: IncidentNote, _auth: None = Dep
     persist_incident(incident)
     return incident
 
+
+@app.post("/api/v1/pcap/analyze")
+async def analyze_pcap(file: UploadFile = File(...), _auth: None = Depends(require_api_key)):
+    filename = (file.filename or "").lower()
+    if not filename.endswith((".pcap", ".pcapng", ".cap")):
+        raise HTTPException(status_code=415, detail="Upload a .pcap, .pcapng or .cap file")
+    data = await file.read(20 * 1024 * 1024 + 1)
+    if len(data) > 20 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Capture exceeds the 20 MiB upload limit")
+    try:
+        return analyze_capture(data)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    finally:
+        await file.close()
+
+
 @app.get("/api/v1/rules")
 def list_detection_rules():
     """Expose enabled rules and their analyst-facing MITRE mappings."""
@@ -372,7 +391,7 @@ def metrics():
 @app.delete("/api/v1/data")
 def clear_workspace(confirm: bool = False, _auth: None = Depends(require_api_key)):
     if not confirm:
-        raise HTTPException(status_code=400, detail="Set confirm=true to clear all events and alerts")
+        raise HTTPException(status_code=400, detail="Set confirm=true to clear all events, alerts and incidents")
     if DATABASE_URL:
         with db_connection() as conn:
             with conn.cursor() as cur:
