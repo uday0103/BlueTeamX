@@ -22,7 +22,8 @@ app = FastAPI(
 )
 
 origins = [o.strip() for o in os.getenv(
-    "CORS_ORIGINS", "https://blueteamx-dashboard.onrender.com"
+    "CORS_ORIGINS",
+    "https://blueteamx-dashboard.onrender.com,http://localhost:5173,http://127.0.0.1:5173",
 ).split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
