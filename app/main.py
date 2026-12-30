@@ -211,6 +211,62 @@ def update_alert(alert_id: str, update: AlertUpdate, _auth: None = Depends(requi
     raise HTTPException(status_code=404, detail="Alert not found")
 
 
+@app.get("/api/v1/rules")
+def list_detection_rules():
+    """Expose enabled rules and their analyst-facing MITRE mappings."""
+    return [
+        {
+            "rule_id": "BTX-AUTH-001",
+            "name": "Possible brute-force activity",
+            "severity": "High",
+            "mitre_attack": ["T1110"],
+            "description": "Five or more authentication failures for one username from one source IP within five minutes.",
+        },
+        {
+            "rule_id": "BTX-PROC-001",
+            "name": "Suspicious process execution",
+            "severity": "High",
+            "mitre_attack": ["T1059"],
+            "description": "Known suspicious process names or encoded PowerShell command indicators.",
+        },
+        {
+            "rule_id": "BTX-IOC-001",
+            "name": "Known IOC observed",
+            "severity": "High",
+            "mitre_attack": ["T1071"],
+            "description": "Source or destination IP matches the configured BLUETEAMX_IOCS list.",
+        },
+        {
+            "rule_id": "BTX-NET-001",
+            "name": "Possible port/network scan",
+            "severity": "Medium",
+            "mitre_attack": ["T1046"],
+            "description": "One source IP attempts connections to ten or more distinct destination IPs.",
+        },
+        {
+            "rule_id": "BTX-ID-001",
+            "name": "Privileged account or group change",
+            "severity": "High",
+            "mitre_attack": ["T1098", "T1078"],
+            "description": "Normalized privileged-group membership or privilege-grant event.",
+        },
+        {
+            "rule_id": "BTX-LAT-001",
+            "name": "Remote execution utility observed",
+            "severity": "Medium",
+            "mitre_attack": ["T1021", "T1569"],
+            "description": "PsExec, WMIC or WinRS observed with process-creation or remote-execution telemetry.",
+        },
+        {
+            "rule_id": "BTX-DNS-001",
+            "name": "Unusually long DNS query label",
+            "severity": "Medium",
+            "mitre_attack": ["T1071.004"],
+            "description": "DNS query contains a label of at least 45 characters; analyst validation required.",
+        },
+    ]
+
+
 @app.get("/api/v1/metrics")
 def metrics():
     by_severity = Counter(a.severity for a in ALERTS)
