@@ -221,3 +221,15 @@ def test_pcapng_analysis_accepts_ng_format():
     response = client.post("/api/v1/pcap/analyze", files={"file": ("lab.pcapng", make_test_pcapng(), "application/octet-stream")})
     assert response.status_code == 200
     assert response.json()["packet_count"] == 1
+
+
+def test_read_endpoints_require_authentication():
+    unauthenticated = TestClient(app)
+    assert unauthenticated.get("/api/v1/alerts").status_code == 401
+    assert unauthenticated.get("/api/v1/events").status_code == 401
+    assert unauthenticated.get("/api/v1/metrics").status_code == 401
+
+
+def test_legacy_collector_key_can_still_read_for_compatibility():
+    response = client.get("/api/v1/alerts")
+    assert response.status_code == 200
