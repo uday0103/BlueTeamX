@@ -18,15 +18,17 @@ def build_demo_events() -> list[SecurityEvent]:
         )
         for index in range(6)
     ]
-    events.extend([
-        SecurityEvent(
-            timestamp=now,
-            source="sysmon",
-            event_type="process_creation",
-            host="win-workstation-01",
-            process_name="mimikatz.exe",
-            data_origin="simulated",
-        ),
+
+    events.append(SecurityEvent(
+        timestamp=now,
+        source="sysmon",
+        event_type="process_creation",
+        host="win-workstation-01",
+        process_name="mimikatz.exe",
+        data_origin="simulated",
+    ))
+
+    events.extend(
         SecurityEvent(
             timestamp=now,
             source="firewall",
@@ -37,7 +39,8 @@ def build_demo_events() -> list[SecurityEvent]:
             data_origin="simulated",
         )
         for index in range(1, 13)
-    ])
+    )
+
     events.append(SecurityEvent(
         timestamp=now,
         source="firewall",
