@@ -3,9 +3,11 @@ from collections import Counter
 from datetime import datetime, timezone
 from typing import Literal
 
+import psycopg
+from psycopg.types.json import Jsonb
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from app.detection import (
     detect_brute_force,
@@ -18,7 +20,7 @@ from app.models import Alert, SecurityEvent
 app = FastAPI(
     title="BlueTeamX API",
     description="SOC event ingestion, explainable detections and alert triage",
-    version="1.0.0",
+    version="1.1.0",
 )
 
 origins = [o.strip() for o in os.getenv(
@@ -32,13 +34,69 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 
-# Runtime memory only. For durable retention across Render restarts, configure a database.
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 EVENTS: list[SecurityEvent] = []
 ALERTS: list[Alert] = []
 
 
 class AlertUpdate(BaseModel):
     status: Literal["New", "In Progress", "Closed"]
+
+
+def db_connection():
+    if not DATABASE_URL:
+        return None
+    return psycopg.connect(DATABASE_URL, connect_timeout=10)
+
+
+def load_persistent_state() -> None:
+    if not DATABASE_URL:
+        return
+    with db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT payload FROM public.security_events ORDER BY timestamp")
+            EVENTS[:] = [SecurityEvent.model_validate(row[0]) for row in cur.fetchall()]
+            cur.execute("SELECT payload FROM public.security_alerts ORDER BY created_at")
+            ALERTS[:] = [Alert.model_validate(row[0]) for row in cur.fetchall()]
+
+
+@app.on_event("startup")
+def startup_load_state():
+    load_persistent_state()
+
+
+def persist_events(events: list[SecurityEvent]) -> None:
+    if not DATABASE_URL:
+        return
+    with db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.executemany(
+                """INSERT INTO public.security_events
+                   (event_id, timestamp, source, host, payload)
+                   VALUES (%s, %s, %s, %s, %s)""",
+                [
+                    (e.event_id, e.timestamp, e.source, e.host, Jsonb(e.model_dump(mode="json")))
+                    for e in events
+                ],
+            )
+
+
+def persist_alerts(alerts: list[Alert]) -> None:
+    if not DATABASE_URL or not alerts:
+        return
+    with db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.executemany(
+                """INSERT INTO public.security_alerts
+                   (alert_id, rule_id, severity, status, created_at, payload)
+                   VALUES (%s, %s, %s, %s, %s, %s)
+                   ON CONFLICT (alert_id) DO NOTHING""",
+                [
+                    (a.alert_id, a.rule_id, a.severity, a.status, a.created_at,
+                     Jsonb(a.model_dump(mode="json")))
+                    for a in alerts
+                ],
+            )
 
 
 def evaluate_events() -> list[Alert]:
@@ -57,17 +115,23 @@ def evaluate_events() -> list[Alert]:
             fresh.append(alert)
             seen.add(signature)
     ALERTS.extend(fresh)
+    persist_alerts(fresh)
     return fresh
 
 
 @app.get("/")
 def root():
-    return {"name": "BlueTeamX", "status": "running", "version": "1.0.0"}
+    return {"name": "BlueTeamX", "status": "running", "version": "1.1.0"}
 
 
 @app.get("/health")
 def health():
-    return {"status": "healthy", "events": len(EVENTS), "alerts": len(ALERTS)}
+    return {
+        "status": "healthy",
+        "storage": "supabase-postgres" if DATABASE_URL else "in-memory",
+        "events": len(EVENTS),
+        "alerts": len(ALERTS),
+    }
 
 
 @app.post("/api/v1/events", response_model=list[Alert])
@@ -78,6 +142,7 @@ def ingest_events(events: list[SecurityEvent]):
     incoming_ids = [event.event_id for event in events]
     if len(incoming_ids) != len(set(incoming_ids)) or any(eid in existing_ids for eid in incoming_ids):
         raise HTTPException(status_code=409, detail="Duplicate event_id in submitted batch or existing data")
+    persist_events(events)
     EVENTS.extend(events)
     return evaluate_events()
 
@@ -86,6 +151,7 @@ def ingest_events(events: list[SecurityEvent]):
 def ingest_single_event(event: SecurityEvent):
     if any(existing.event_id == event.event_id for existing in EVENTS):
         raise HTTPException(status_code=409, detail="Duplicate event_id")
+    persist_events([event])
     EVENTS.append(event)
     return evaluate_events()
 
@@ -132,6 +198,14 @@ def update_alert(alert_id: str, update: AlertUpdate):
     for alert in ALERTS:
         if alert.alert_id == alert_id:
             alert.status = update.status
+            if DATABASE_URL:
+                with db_connection() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            """UPDATE public.security_alerts
+                               SET status = %s, payload = %s WHERE alert_id = %s""",
+                            (alert.status, Jsonb(alert.model_dump(mode="json")), alert.alert_id),
+                        )
             return alert
     raise HTTPException(status_code=404, detail="Alert not found")
 
@@ -156,6 +230,11 @@ def metrics():
 def clear_workspace(confirm: bool = False):
     if not confirm:
         raise HTTPException(status_code=400, detail="Set confirm=true to clear all events and alerts")
+    if DATABASE_URL:
+        with db_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM public.security_alerts")
+                cur.execute("DELETE FROM public.security_events")
     EVENTS.clear()
     ALERTS.clear()
     return {"status": "cleared"}
