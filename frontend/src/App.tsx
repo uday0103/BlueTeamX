@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { supabase } from "./supabase";
 
 type EventRecord = {
   event_id: string; timestamp: string; source: string; event_type: string;
@@ -34,7 +36,10 @@ export default function App() {
   const pcapRef = useRef<HTMLInputElement>(null);
   const [metrics, setMetrics] = useState<Metrics>({ total_events: 0, total_alerts: 0, open_alerts: 0 });
   const [apiState, setApiState] = useState<"checking" | "online" | "offline">("checking");
-  const [apiKey, setApiKey] = useState("");
+  const [session, setSession] = useState<Session | null>(null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [severity, setSeverity] = useState("All");
   const [status, setStatus] = useState("All");
@@ -48,15 +53,15 @@ export default function App() {
     try {
       const [h, a, e, m, inc] = await Promise.all([
         fetch(`${API}/health`), fetch(`${API}/api/v1/alerts`),
-        fetch(`${API}/api/v1/events`), fetch(`${API}/api/v1/metrics`), fetch(`${API}/api/v1/incidents`)
+        fetch(`${API}/api/v1/events`), fetch(`${API}/api/v1/metrics`), fetch(`${API}/api/v1/incidents`, { headers: { Authorization: `Bearer ${session.access_token}` } })
       ]);
       if (![h, a, e, m, inc].every(r => r.ok)) throw new Error("API request failed");
       setAlerts(await a.json()); setEvents(await e.json()); setMetrics(await m.json()); setIncidents(await inc.json());
       setApiState("online");
     } catch { setApiState("offline"); }
-  }, []);
+  }, [session]);
 
-  useEffect(() => { refresh(); const id = window.setInterval(refresh, 12000); return () => window.clearInterval(id); }, [refresh]);
+  useEffect(() => { refresh(); const id = window.setInterval(refresh, 12000); return () => window.clearInterval(id); }, [refresh]);\n\n  useEffect(() => {\n    if (!supabase) return;\n    supabase.auth.getSession().then(({ data }) => setSession(data.session));\n    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));\n    return () => listener.subscription.unsubscribe();\n  }, []);\n\n  async function signIn(e: FormEvent) {\n    e.preventDefault(); if (!supabase) { setMessage("Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in the frontend environment."); return; }\n    setAuthBusy(true); setMessage("");\n    const { error } = await supabase.auth.signInWithPassword({ email, password });\n    if (error) setMessage(error.message); else { setPassword(""); setMessage("Signed in successfully."); }\n    setAuthBusy(false);\n  }\n\n  async function signOut() { if (supabase) await supabase.auth.signOut(); setSession(null); setAlerts([]); setEvents([]); setIncidents([]); }
 
   const filteredAlerts = useMemo(() => alerts.filter(a => {
     const text = `${a.title} ${a.description} ${a.rule_id}`.toLowerCase();
@@ -73,7 +78,7 @@ export default function App() {
       username: form.username || null, process_name: form.process_name || null, command_line: form.command_line || null,
       domain: form.domain || null, data_origin: "real" };
     try {
-      const r = await fetch(`${API}/api/v1/events/single`, { method: "POST", headers: { "Content-Type": "application/json", "X-API-Key": apiKey }, body: JSON.stringify(payload) });
+      const r = await fetch(`${API}/api/v1/events/single`, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${session?.access_token || ""}` }, body: JSON.stringify(payload) });
       const body = await r.json(); if (!r.ok) throw new Error(body.detail || "Event submission failed");
       setMessage(`Event ingested. ${body.length} alert(s) generated.`); setForm(emptyEvent); await refresh(); setTab("alerts");
     } catch (err) { setMessage(err instanceof Error ? err.message : "Submission failed"); }
@@ -99,7 +104,7 @@ export default function App() {
     setBusy(true); setMessage(""); setPcapResult(null);
     try {
       const data=new FormData(); data.append("file",file);
-      const response=await fetch(`${API}/api/v1/pcap/analyze`,{method:"POST",headers:{"X-API-Key":apiKey},body:data});
+      const response=await fetch(`${API}/api/v1/pcap/analyze`,{method:"POST",headers:{"Authorization":`Bearer ${session?.access_token || ""}`},body:data});
       const body=await response.json();
       if(!response.ok) throw new Error(body.detail||"PCAP analysis failed");
       setPcapResult(body); setMessage(`Analyzed ${body.packet_count} packets from ${file.name}.`);
@@ -108,7 +113,7 @@ export default function App() {
   }
 
   async function promoteAlert(alertId:string) {
-    const r=await fetch(`${API}/api/v1/alerts/${alertId}/incident`,{method:"POST",headers:{"X-API-Key":apiKey}});
+    const r=await fetch(`${API}/api/v1/alerts/${alertId}/incident`,{method:"POST",headers:{"X-API-Key":session}});
     const body=await r.json(); if(!r.ok){setMessage(body.detail||"Could not create incident");return;}
     setMessage(`Incident ${body.incident_id} created or already linked.`); await refresh(); setTab("incidents");
   }
@@ -124,7 +129,7 @@ export default function App() {
   }
 
   const nav = [{id:"overview",label:"Overview",glyph:"◈"},{id:"alerts",label:"Alert queue",glyph:"▤"},{id:"events",label:"Event explorer",glyph:"⌕"},{id:"ingest",label:"Ingest events",glyph:"＋"},{id:"incidents",label:"Incidents",glyph:"◎"},{id:"pcap",label:"PCAP analysis",glyph:"⌁"}] as const;
-  return <main className="shell">
+  if (!session) return <main className="auth-shell"><form className="auth-card" onSubmit={signIn}><div className="brand"><span className="brand-mark">B</span><span>BlueTeam<span className="accent">X</span><small>SECURITY OPERATIONS</small></span></div><div className="eyebrow">SECURE ANALYST ACCESS</div><h1>Sign in to BlueTeamX</h1><p>Use your assigned Supabase Auth account. Access is granted by your server-managed analyst or admin role.</p><label>Email address<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="primary" disabled={authBusy || !supabase}>{authBusy?"Signing in...":"Sign in"}</button>{!supabase&&<div className="notice error">Supabase Auth client is not configured. Add the public project URL and publishable key to the frontend environment.</div>}{message&&<div className="notice error">{message}</div>}<small>Accounts and roles are provisioned by the BlueTeamX administrator.</small></form></main>;\n\n  return <main className="shell">
     <aside className="sidebar">
       <div className="brand"><span className="brand-mark">B</span><span>BlueTeam<span className="accent">X</span><small>SECURITY OPERATIONS</small></span></div>
       <div className="nav-label">WORKSPACE</div>
@@ -132,7 +137,7 @@ export default function App() {
       <div className="sidebar-bottom"><span className="pulse"></span> SOC workspace <small>LIVE TELEMETRY</small></div>
     </aside>
     <section className="content">
-      <header className="topbar"><div><div className="eyebrow">SECURITY OPERATIONS CENTER / {tab.toUpperCase()}</div><h1>{tab==="overview"?"Operations overview":tab==="alerts"?"Alert queue":tab==="events"?"Event explorer":tab==="incidents"?"Incident management":tab==="pcap"?"Network forensics":"Event ingestion"}</h1><p>Ingest security telemetry, review detections and manage investigation status.</p></div><div className="top-actions"><input aria-label="API key" type="password" autoComplete="off" placeholder="Operator API key" value={apiKey} onChange={e=>setApiKey(e.target.value)} /><div className={`connection ${apiState}`}><i/> API {apiState.toUpperCase()}</div></div></header>
+      <header className="topbar"><div><div className="eyebrow">SECURITY OPERATIONS CENTER / {tab.toUpperCase()}</div><h1>{tab==="overview"?"Operations overview":tab==="alerts"?"Alert queue":tab==="events"?"Event explorer":tab==="incidents"?"Incident management":tab==="pcap"?"Network forensics":"Event ingestion"}</h1><p>Ingest security telemetry, review detections and manage investigation status.</p></div><div className="top-actions">{session && <><span className="user-pill">{session.user.email} · {String(session.user.app_metadata?.role || "analyst")}</span><button onClick={signOut}>Sign out</button></>}<div className={`connection ${apiState}`}><i/> API {apiState.toUpperCase()}</div></div></header>
       {apiState==="offline" && <div className="notice error">Backend unavailable. Check the Render API service and VITE_API_BASE_URL.</div>}
       {message && <div className="notice">{message}<button onClick={()=>setMessage("")}>Dismiss</button></div>}
       {tab==="overview" && <>
@@ -150,7 +155,7 @@ export default function App() {
       {tab==="alerts" && <section className="panel"><div className="panel-head"><div><div className="eyebrow">DETECTION MONITOR</div><h2>All alerts ({filteredAlerts.length})</h2></div><button onClick={refresh}>↻ Refresh</button></div><div className="filters"><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search title, description or rule..."/><select value={severity} onChange={e=>setSeverity(e.target.value)}><option>All</option>{["Critical","High","Medium","Low","Informational"].map(x=><option key={x}>{x}</option>)}</select><select value={status} onChange={e=>setStatus(e.target.value)}><option>All</option>{["New","In Progress","Closed"].map(x=><option key={x}>{x}</option>)}</select></div><AlertTable rows={filteredAlerts} onChange={changeAlert} onIncident={promoteAlert}/></section>}
       {tab==="events" && <section className="panel"><div className="panel-head"><div><div className="eyebrow">RAW TELEMETRY</div><h2>Ingested events ({filteredEvents.length})</h2></div><button onClick={()=>setTab("ingest")}>＋ Ingest events</button></div><div className="filters"><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search host, user, IP, event type..."/></div><div className="table-wrap"><table><thead><tr><th>TIME</th><th>SOURCE</th><th>EVENT</th><th>HOST</th><th>IDENTITY / IP</th><th>ORIGIN</th></tr></thead><tbody>{filteredEvents.map(e=><tr key={e.event_id}><td className="mono">{new Date(e.timestamp).toLocaleString()}</td><td>{e.source}</td><td><strong>{e.event_type}</strong></td><td>{e.host}</td><td className="mono">{e.username||e.source_ip||e.destination_ip||"—"}</td><td>{e.data_origin}</td></tr>)}</tbody></table></div>{filteredEvents.length===0&&<div className="empty">No events match this search.</div>}</section>}
 
-      {tab==="pcap" && <section className="panel"><div className="eyebrow">NETWORK FORENSICS</div><h2>PCAP / PCAPNG analysis</h2><p className="form-help">Upload an authorized lab capture. BlueTeamX extracts packet metadata, protocol counts, top talkers, DNS questions and basic SYN-scan indicators. Maximum file size: 20 MiB.</p><button className="primary" disabled={busy||apiState!=="online"||!apiKey} onClick={()=>pcapRef.current?.click()}>{busy?"Analyzing capture...":"Choose PCAP / PCAPNG file"}</button><input ref={pcapRef} hidden type="file" accept=".pcap,.pcapng,.cap,application/vnd.tcpdump.pcap" onChange={e=>analyzePcap(e.target.files?.[0])}/>{pcapResult&&<><section className="stats pcap-stats"><article className="stat-card"><span>Packets analyzed</span><strong>{pcapResult.packet_count}</strong></article><article className="stat-card"><span>Protocols observed</span><strong>{Object.keys(pcapResult.protocol_counts).length}</strong></article><article className="stat-card"><span>DNS questions</span><strong>{pcapResult.dns_queries.length}</strong></article><article className="stat-card"><span>Potential findings</span><strong className="orange">{pcapResult.findings.length}</strong></article></section><div className="overview-grid"><div className="panel"><h2>Protocol distribution</h2>{Object.entries(pcapResult.protocol_counts).map(([name,count])=><div className="source-row" key={name}><span>{name.toUpperCase()}</span><strong>{count}</strong></div>)}</div><div className="panel"><h2>Top talkers</h2>{pcapResult.top_talkers.map(x=><div className="source-row" key={x.ip}><span className="mono">{x.ip}</span><strong>{x.packets}</strong></div>)}</div></div><div className="panel pcap-subpanel"><h2>Potential findings</h2>{pcapResult.findings.length?pcapResult.findings.map((x,i)=><div className="source-row" key={i}><span><strong>{x.rule_id}</strong><small>{x.description}</small></span><strong>{x.source_ip} · {x.distinct_destination_ports} ports</strong></div>):<div className="empty">No configured heuristic findings in this capture.</div>}</div><div className="panel pcap-subpanel"><h2>DNS queries</h2>{pcapResult.dns_queries.length?pcapResult.dns_queries.map((x,i)=><div className="source-row" key={i}><span>{x.name}</span><small>{x.source_ip} → {x.destination_ip}</small></div>):<div className="empty">No DNS questions identified.</div>}</div><p className="form-help">{pcapResult.analysis_note}</p></>}</section>}
+      {tab==="pcap" && <section className="panel"><div className="eyebrow">NETWORK FORENSICS</div><h2>PCAP / PCAPNG analysis</h2><p className="form-help">Upload an authorized lab capture. BlueTeamX extracts packet metadata, protocol counts, top talkers, DNS questions and basic SYN-scan indicators. Maximum file size: 20 MiB.</p><button className="primary" disabled={busy||apiState!=="online"||!session} onClick={()=>pcapRef.current?.click()}>{busy?"Analyzing capture...":"Choose PCAP / PCAPNG file"}</button><input ref={pcapRef} hidden type="file" accept=".pcap,.pcapng,.cap,application/vnd.tcpdump.pcap" onChange={e=>analyzePcap(e.target.files?.[0])}/>{pcapResult&&<><section className="stats pcap-stats"><article className="stat-card"><span>Packets analyzed</span><strong>{pcapResult.packet_count}</strong></article><article className="stat-card"><span>Protocols observed</span><strong>{Object.keys(pcapResult.protocol_counts).length}</strong></article><article className="stat-card"><span>DNS questions</span><strong>{pcapResult.dns_queries.length}</strong></article><article className="stat-card"><span>Potential findings</span><strong className="orange">{pcapResult.findings.length}</strong></article></section><div className="overview-grid"><div className="panel"><h2>Protocol distribution</h2>{Object.entries(pcapResult.protocol_counts).map(([name,count])=><div className="source-row" key={name}><span>{name.toUpperCase()}</span><strong>{count}</strong></div>)}</div><div className="panel"><h2>Top talkers</h2>{pcapResult.top_talkers.map(x=><div className="source-row" key={x.ip}><span className="mono">{x.ip}</span><strong>{x.packets}</strong></div>)}</div></div><div className="panel pcap-subpanel"><h2>Potential findings</h2>{pcapResult.findings.length?pcapResult.findings.map((x,i)=><div className="source-row" key={i}><span><strong>{x.rule_id}</strong><small>{x.description}</small></span><strong>{x.source_ip} · {x.distinct_destination_ports} ports</strong></div>):<div className="empty">No configured heuristic findings in this capture.</div>}</div><div className="panel pcap-subpanel"><h2>DNS queries</h2>{pcapResult.dns_queries.length?pcapResult.dns_queries.map((x,i)=><div className="source-row" key={i}><span>{x.name}</span><small>{x.source_ip} → {x.destination_ip}</small></div>):<div className="empty">No DNS questions identified.</div>}</div><p className="form-help">{pcapResult.analysis_note}</p></>}</section>}
 
       {tab==="incidents" && <section className="panel"><div className="panel-head"><div><div className="eyebrow">CASE MANAGEMENT</div><h2>Incidents ({incidents.length})</h2></div><button onClick={refresh}>↻ Refresh</button></div><div className="table-wrap"><table><thead><tr><th>INCIDENT</th><th>SEVERITY</th><th>STATUS</th><th>ASSIGNEE</th><th>LINKED ALERTS</th><th>UPDATE</th></tr></thead><tbody>{incidents.map(i=><tr key={i.incident_id}><td><strong>{i.title}</strong><small className="mono">{i.incident_id} · {i.event_ids.length} events</small><small>{i.description}</small></td><td><span className={`severity ${i.severity.toLowerCase()}`}>{i.severity}</span></td><td><span className="status">{i.status}</span></td><td>{i.assignee||"Unassigned"}</td><td>{i.alert_ids.length}</td><td><select aria-label={`Update ${i.incident_id}`} value={i.status} onChange={e=>changeIncident(i.incident_id,e.target.value as Incident["status"])}>{["Open","Investigating","Contained","Resolved","Closed"].map(x=><option key={x}>{x}</option>)}</select></td></tr>)}</tbody></table></div>{incidents.length===0&&<div className="empty">No incidents yet. Promote an alert from the alert queue to create an investigation.</div>}</section>}
       {tab==="ingest" && <section className="ingest-grid"><form className="panel ingest-form" onSubmit={submitEvent}><div className="eyebrow">MANUAL EVENT SUBMISSION</div><h2>Submit security event</h2><p className="form-help">Enter a real or authorized lab observation. Required fields are marked.</p><div className="form-grid">
@@ -163,7 +168,7 @@ export default function App() {
         <label>Process name<input value={form.process_name} onChange={e=>setForm({...form,process_name:e.target.value})}/></label>
         <label>Domain<input value={form.domain} onChange={e=>setForm({...form,domain:e.target.value})}/></label>
         <label className="wide">Command line<input value={form.command_line} onChange={e=>setForm({...form,command_line:e.target.value})}/></label>
-      </div><button className="primary" disabled={busy||apiState!=="online"||!apiKey}>{busy?"Submitting...":"Submit event and run detections"}</button></form>
+      </div><button className="primary" disabled={busy||apiState!=="online"||!session}>{busy?"Submitting...":"Submit event and run detections"}</button></form>
       <div className="panel"><div className="eyebrow">BULK INGESTION</div><h2>Import JSON events</h2><p className="form-help">Upload a JSON object or an array of normalized event objects. Each event must include source, event_type and host.</p><button className="primary" disabled={busy||apiState!=="online"} onClick={()=>fileRef.current?.click()}>{busy?"Importing...":"Choose JSON file"}</button><input ref={fileRef} hidden type="file" accept=".json,application/json" onChange={e=>uploadFile(e.target.files?.[0])}/><div className="format-note">Supported sources: Windows, Sysmon, Linux, Firewall, DNS and Network. Invalid records are rejected with validation details.</div></div></section>}
       <footer>BlueTeamX <span>·</span> SOC monitoring and detection workspace <span>·</span> Authorized telemetry only</footer>
     </section>
