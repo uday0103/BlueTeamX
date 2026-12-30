@@ -143,3 +143,17 @@ footer{margin-top:16px;border-top:1px solid rgba(40,62,86,.4)}
   .data-panel{height:auto;min-height:0;display:block;overflow:visible}
   .data-panel>.table-wrap{max-height:65vh;overflow:auto}
 }
+
+/* Event Explorer: eliminate the outer page scrollbar; only the event table scrolls. */
+@media(min-width:901px){
+  html,body,#root{height:100%;min-height:0;overflow:hidden}
+  .shell{height:100dvh;min-height:0;overflow:hidden}
+  .content{height:100dvh;min-height:0;overflow:hidden}
+  .page-scroll{height:0;min-height:0;flex:1 1 0;overflow:hidden;display:flex;flex-direction:column}
+  .page-scroll>.data-panel{height:100%;min-height:0;flex:1 1 0}
+  .page-scroll>.data-panel>.table-wrap{height:0;min-height:0;flex:1 1 0;overflow:auto}
+  .page-scroll>.data-panel>.filters{position:sticky;top:0;z-index:4;background:#111d2e;padding:10px 0}
+  .page-scroll>.data-panel>.panel-head{position:sticky;top:0;z-index:5;background:#111d2e;padding:8px 0}
+  .page-scroll>.data-panel>.table-wrap thead th{position:sticky;top:0;z-index:3}
+  .page-scroll>.data-panel>.table-wrap tbody{overflow:visible}
+}
