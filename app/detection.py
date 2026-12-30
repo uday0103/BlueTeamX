@@ -1,10 +1,10 @@
-from collections import defaultdict
+import os\nfrom collections import defaultdict
 from datetime import timedelta
 
 from app.models import Alert, SecurityEvent
 
 
-KNOWN_BAD_IPS = {"203.0.113.66", "198.51.100.77"}
+KNOWN_BAD_IPS = {ip.strip() for ip in os.getenv("BLUETEAMX_IOCS", "").split(",") if ip.strip()}
 SUSPICIOUS_PROCESS_NAMES = {"mimikatz.exe", "psexec.exe", "nc.exe"}
 
 
