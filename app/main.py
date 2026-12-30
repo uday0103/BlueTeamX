@@ -1,6 +1,7 @@
 import os
 from collections import Counter
 from datetime import datetime, timezone
+from uuid import uuid4
 from typing import Literal
 import hmac
 
@@ -8,7 +9,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.detection import run_detections
 from app.models import Alert, SecurityEvent
@@ -34,6 +35,24 @@ DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 API_KEY = os.getenv("BLUETEAMX_API_KEY", "").strip()
 EVENTS: list[SecurityEvent] = []
 ALERTS: list[Alert] = []
+INCIDENTS: list[dict] = []
+
+class IncidentCreate(BaseModel):
+    title: str = Field(min_length=3, max_length=200)
+    description: str = Field(default="", max_length=10000)
+    severity: Literal["Critical", "High", "Medium", "Low"] = "Medium"
+    assignee: str | None = Field(default=None, max_length=128)
+    alert_ids: list[str] = Field(default_factory=list, max_length=100)
+
+class IncidentUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=3, max_length=200)
+    description: str | None = Field(default=None, max_length=10000)
+    severity: Literal["Critical", "High", "Medium", "Low"] | None = None
+    status: Literal["Open", "Investigating", "Contained", "Resolved", "Closed"] | None = None
+    assignee: str | None = Field(default=None, max_length=128)
+
+class IncidentNote(BaseModel):
+    note: str = Field(min_length=1, max_length=5000)
 
 
 class AlertUpdate(BaseModel):
@@ -63,6 +82,9 @@ def load_persistent_state() -> None:
             EVENTS[:] = [SecurityEvent.model_validate(row[0]) for row in cur.fetchall()]
             cur.execute("SELECT payload FROM public.security_alerts ORDER BY created_at")
             ALERTS[:] = [Alert.model_validate(row[0]) for row in cur.fetchall()]
+            cur.execute("""SELECT incident_id,title,description,severity,status,assignee,alert_ids,event_ids,analyst_notes,created_at,updated_at,closed_at FROM public.security_incidents ORDER BY created_at DESC""")
+            columns = [d.name for d in cur.description]
+            INCIDENTS[:] = [dict(zip(columns, row)) for row in cur.fetchall()]
 
 
 @app.on_event("startup")
@@ -118,6 +140,24 @@ def evaluate_events() -> list[Alert]:
     persist_alerts(fresh)
     return fresh
 
+
+
+def persist_incident(incident: dict) -> None:
+    if not DATABASE_URL:
+        return
+    with db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""INSERT INTO public.security_incidents (incident_id,title,description,severity,status,assignee,alert_ids,event_ids,analyst_notes,created_at,updated_at,closed_at) VALUES (%(incident_id)s,%(title)s,%(description)s,%(severity)s,%(status)s,%(assignee)s,%(alert_ids)s,%(event_ids)s,%(analyst_notes)s,%(created_at)s,%(updated_at)s,%(closed_at)s) ON CONFLICT (incident_id) DO UPDATE SET title=EXCLUDED.title,description=EXCLUDED.description,severity=EXCLUDED.severity,status=EXCLUDED.status,assignee=EXCLUDED.assignee,alert_ids=EXCLUDED.alert_ids,event_ids=EXCLUDED.event_ids,analyst_notes=EXCLUDED.analyst_notes,updated_at=EXCLUDED.updated_at,closed_at=EXCLUDED.closed_at""", {**incident, "analyst_notes": Jsonb(incident["analyst_notes"])})
+
+def make_incident(payload: IncidentCreate) -> dict:
+    linked = [a for a in ALERTS if a.alert_id in payload.alert_ids]
+    if len(linked) != len(set(payload.alert_ids)):
+        raise HTTPException(status_code=404, detail="One or more linked alerts were not found")
+    now = datetime.now(timezone.utc)
+    incident = {"incident_id": f"INC-{uuid4().hex[:10].upper()}", "title": payload.title, "description": payload.description, "severity": payload.severity, "status": "Open", "assignee": payload.assignee, "alert_ids": payload.alert_ids, "event_ids": sorted({eid for a in linked for eid in a.event_ids}), "analyst_notes": [], "created_at": now, "updated_at": now, "closed_at": None}
+    persist_incident(incident)
+    INCIDENTS.insert(0, incident)
+    return incident
 
 @app.get("/")
 def root():
@@ -211,6 +251,51 @@ def update_alert(alert_id: str, update: AlertUpdate, _auth: None = Depends(requi
     raise HTTPException(status_code=404, detail="Alert not found")
 
 
+
+@app.get("/api/v1/incidents")
+def list_incidents(status: str | None = None, severity: str | None = None, search: str | None = None, limit: int = Query(default=500, ge=1, le=2000)):
+    result = INCIDENTS
+    if status: result = [i for i in result if i["status"] == status]
+    if severity: result = [i for i in result if i["severity"] == severity]
+    if search:
+        needle = search.casefold()
+        result = [i for i in result if needle in (i["title"] + " " + i["description"] + " " + i["incident_id"]).casefold()]
+    return result[:limit]
+
+@app.post("/api/v1/incidents")
+def create_incident(payload: IncidentCreate, _auth: None = Depends(require_api_key)):
+    return make_incident(payload)
+
+@app.post("/api/v1/alerts/{alert_id}/incident")
+def create_incident_from_alert(alert_id: str, _auth: None = Depends(require_api_key)):
+    alert = next((a for a in ALERTS if a.alert_id == alert_id), None)
+    if alert is None: raise HTTPException(status_code=404, detail="Alert not found")
+    existing = next((i for i in INCIDENTS if alert_id in i["alert_ids"] and i["status"] != "Closed"), None)
+    if existing: return existing
+    sev = alert.severity if alert.severity != "Informational" else "Low"
+    return make_incident(IncidentCreate(title=alert.title, description=alert.description, severity=sev, alert_ids=[alert_id]))
+
+@app.patch("/api/v1/incidents/{incident_id}")
+def update_incident(incident_id: str, update: IncidentUpdate, _auth: None = Depends(require_api_key)):
+    incident = next((i for i in INCIDENTS if i["incident_id"] == incident_id), None)
+    if incident is None: raise HTTPException(status_code=404, detail="Incident not found")
+    changes = update.model_dump(exclude_unset=True)
+    if not changes: raise HTTPException(status_code=422, detail="Provide at least one field to update")
+    incident.update(changes)
+    incident["updated_at"] = datetime.now(timezone.utc)
+    incident["closed_at"] = incident["updated_at"] if incident["status"] in ("Resolved", "Closed") else None
+    persist_incident(incident)
+    return incident
+
+@app.post("/api/v1/incidents/{incident_id}/notes")
+def add_incident_note(incident_id: str, payload: IncidentNote, _auth: None = Depends(require_api_key)):
+    incident = next((i for i in INCIDENTS if i["incident_id"] == incident_id), None)
+    if incident is None: raise HTTPException(status_code=404, detail="Incident not found")
+    incident["analyst_notes"].append({"note": payload.note, "created_at": datetime.now(timezone.utc).isoformat()})
+    incident["updated_at"] = datetime.now(timezone.utc)
+    persist_incident(incident)
+    return incident
+
 @app.get("/api/v1/rules")
 def list_detection_rules():
     """Expose enabled rules and their analyst-facing MITRE mappings."""
@@ -275,6 +360,7 @@ def metrics():
     return {
         "total_events": len(EVENTS),
         "total_alerts": len(ALERTS),
+        "total_incidents": len(INCIDENTS),
         "open_alerts": sum(a.status != "Closed" for a in ALERTS),
         "events_by_source": dict(by_source),
         "alerts_by_severity": dict(by_severity),
@@ -292,6 +378,8 @@ def clear_workspace(confirm: bool = False, _auth: None = Depends(require_api_key
             with conn.cursor() as cur:
                 cur.execute("DELETE FROM public.security_alerts")
                 cur.execute("DELETE FROM public.security_events")
+                cur.execute("DELETE FROM public.security_incidents")
     EVENTS.clear()
     ALERTS.clear()
+    INCIDENTS.clear()
     return {"status": "cleared"}
