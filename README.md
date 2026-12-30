@@ -127,3 +127,10 @@ See [docs/SECURITY.md](docs/SECURITY.md), [docs/DETECTION_RULES.md](docs/DETECTI
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
+
+
+## Endpoint telemetry
+
+A starter PowerShell collector is available at [`collectors/windows_event_collector.ps1`](collectors/windows_event_collector.ps1).
+It normalizes selected Windows Security and Sysmon events and sends them to the authenticated ingestion API.
+See [Windows Collector Guide](docs/WINDOWS_COLLECTOR.md) for supported event IDs, setup and limitations.
