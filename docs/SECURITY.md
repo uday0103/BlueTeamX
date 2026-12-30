@@ -15,8 +15,8 @@ BlueTeamX is a portfolio and authorized-lab MVP. It is not approved for producti
 
 ### Known gaps
 
-- Read-only API endpoints remain public. Write endpoints require the shared `BLUETEAMX_API_KEY` configured server-side and passed as `X-API-Key` by the operator dashboard. This is not per-user authentication or role-based authorization.
-- The clear-data endpoint requires a separate administrator API key, but there is no per-user identity, MFA, or auditable role assignment.
+- Dashboard API reads and writes require a Supabase Auth bearer session with an `app_metadata.role` of `analyst` or `admin`. The legacy operator key remains for trusted collector/service ingestion.
+- Workspace clearing requires the verified Supabase `admin` role or the separately configured administrator service key. MFA and a dedicated analyst-action audit log are not yet configured.
 - There is no tenant isolation, audit trail for analyst actions, or request-rate limiting.
 - There is no dedicated secret-rotation workflow.
 - No production telemetry privacy or retention policy has been implemented.
@@ -26,8 +26,8 @@ BlueTeamX is a portfolio and authorized-lab MVP. It is not approved for producti
 
 Before any non-lab exposure:
 
-1. Put the API behind an authentication gateway or implement a proper identity provider with server-side authorization.
-2. Replace shared operator/admin API keys with an identity provider and per-user RBAC before production use.
+1. Configure Supabase Auth users and assign roles only through trusted `app_metadata`.
+2. Enforce MFA, rate limits, session revocation checks, and an immutable analyst audit trail before production use.
 3. Keep `BLUETEAMX_API_KEY` and `BLUETEAMX_ADMIN_API_KEY` private and rotate them separately. The clear-data endpoint requires the administrator key and explicit `confirm=true`.
 4. Configure `CORS_ORIGINS` to exact trusted origins only.
 5. Keep `DATABASE_URL` only in Render backend environment variables. Never put it in `VITE_*` variables, source code, screenshots, or Git history.
@@ -45,4 +45,4 @@ Before any non-lab exposure:
 
 ## API key configuration
 
-Set `BLUETEAMX_API_KEY` and `BLUETEAMX_ADMIN_API_KEY` as separate secret environment variables on the Render backend service. Do not reuse the same value for both. Use a long, randomly generated value and do not commit it to GitHub or place it in a `VITE_*` variable. The dashboard has an operator-key field; the value is held only in page memory and sent in the `X-API-Key` header for write requests. If both server variables are absent, write endpoints fail closed with HTTP 503. Invalid or missing operator/admin keys receive HTTP 401. Destructive operations return HTTP 503 when the admin key is not configured and HTTP 403 when the caller is not an administrator. Read-only endpoints remain publicly accessible in this MVP.
+Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` on the backend, and `VITE_SUPABASE_URL` plus `VITE_SUPABASE_PUBLISHABLE_KEY` on the frontend. The publishable key is designed for browser use; never expose a service-role or secret key. Dashboard users sign in with Supabase Auth and send bearer access tokens. The API validates the token with Supabase Auth and reads the role from trusted `app_metadata`. Keep the legacy `BLUETEAMX_API_KEY` and `BLUETEAMX_ADMIN_API_KEY` only for trusted service/collector compatibility.
