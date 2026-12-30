@@ -10,7 +10,6 @@ from psycopg.types.json import Jsonb
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-import httpx
 
 from app.detection import run_detections
 from app.models import Alert, SecurityEvent
@@ -30,14 +29,12 @@ app.add_middleware(
     allow_origins=origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "X-API-Key", "Authorization"],
+    allow_headers=["Content-Type", "X-API-Key"],
 )
 
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 API_KEY = os.getenv("BLUETEAMX_API_KEY", "").strip()
 ADMIN_API_KEY = os.getenv("BLUETEAMX_ADMIN_API_KEY", "").strip()
-SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
-SUPABASE_PUBLISHABLE_KEY = os.getenv("SUPABASE_PUBLISHABLE_KEY", "").strip()
 EVENTS: list[SecurityEvent] = []
 ALERTS: list[Alert] = []
 INCIDENTS: list[dict] = []
@@ -64,67 +61,20 @@ class AlertUpdate(BaseModel):
     status: Literal["New", "In Progress", "Closed"]
 
 
-async def authenticated_user(authorization: str = Header(default="", alias="Authorization")) -> dict | None:
-    """Validate Supabase access tokens through Auth; never trust client-supplied role fields."""
-    if not authorization.startswith("Bearer "):
-        return None
-    if not SUPABASE_URL or not SUPABASE_PUBLISHABLE_KEY:
-        raise HTTPException(status_code=503, detail="Supabase Auth is not configured on the API")
-    token = authorization[7:].strip()
-    if not token or len(token) > 8192:
-        raise HTTPException(status_code=401, detail="Invalid bearer token")
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            response = await client.get(
-                f"{SUPABASE_URL}/auth/v1/user",
-                headers={"apikey": SUPABASE_PUBLISHABLE_KEY, "Authorization": f"Bearer {token}"},
-            )
-    except httpx.HTTPError as exc:
-        raise HTTPException(status_code=503, detail="Authentication service temporarily unavailable") from exc
-    if response.status_code != 200:
-        raise HTTPException(status_code=401, detail="Invalid or expired session")
-    user = response.json()
-    app_metadata = user.get("app_metadata") or {}
-    role = app_metadata.get("role", "analyst")
-    if role not in ("analyst", "admin"):
-        raise HTTPException(status_code=403, detail="This account has no BlueTeamX role")
-    return {"id": user.get("id"), "email": user.get("email"), "role": role}
+def require_api_key(x_api_key: str = Header(default="", alias="X-API-Key")) -> None:
+    """Protect write and upload operations with the trusted operator key."""
+    if not API_KEY:
+        raise HTTPException(status_code=503, detail="Write access is disabled: configure BLUETEAMX_API_KEY")
+    if not x_api_key or not hmac.compare_digest(x_api_key, API_KEY):
+        raise HTTPException(status_code=401, detail="A valid X-API-Key header is required")
 
 
-async def require_api_key(
-    x_api_key: str = Header(default="", alias="X-API-Key"),
-    authorization: str = Header(default="", alias="Authorization"),
-) -> dict:
-    """Accept a verified Supabase analyst/admin session or the legacy collector key."""
-    if authorization.startswith("Bearer "):
-        user = await authenticated_user(authorization)
-        if user is None:
-            raise HTTPException(status_code=401, detail="A valid session is required")
-        return user
-    valid_operator = bool(API_KEY) and bool(x_api_key) and hmac.compare_digest(x_api_key, API_KEY)
-    valid_admin = bool(ADMIN_API_KEY) and bool(x_api_key) and hmac.compare_digest(x_api_key, ADMIN_API_KEY)
-    if valid_operator or valid_admin:
-        return {"id": "service-key", "email": None, "role": "admin" if valid_admin else "analyst"}
-    if not API_KEY and not ADMIN_API_KEY and not SUPABASE_URL:
-        raise HTTPException(status_code=503, detail="Write access is disabled: configure Supabase Auth or an operator key")
-    raise HTTPException(status_code=401, detail="A valid Supabase session or operator API key is required")
-
-
-async def require_admin_key(
-    x_api_key: str = Header(default="", alias="X-API-Key"),
-    authorization: str = Header(default="", alias="Authorization"),
-) -> dict:
-    """Require a verified Supabase admin claim or the separately configured admin key."""
-    if authorization.startswith("Bearer "):
-        user = await authenticated_user(authorization)
-        if user and user["role"] == "admin":
-            return user
-        raise HTTPException(status_code=403, detail="Administrator role required")
-    if ADMIN_API_KEY and x_api_key and hmac.compare_digest(x_api_key, ADMIN_API_KEY):
-        return {"id": "admin-service-key", "email": None, "role": "admin"}
+def require_admin_key(x_api_key: str = Header(default="", alias="X-API-Key")) -> None:
+    """Require the separately configured administrator credential for destructive actions."""
     if not ADMIN_API_KEY:
-        raise HTTPException(status_code=503, detail="Admin actions are disabled: configure Supabase Auth or BLUETEAMX_ADMIN_API_KEY")
-    raise HTTPException(status_code=403, detail="Administrator authorization required")
+        raise HTTPException(status_code=503, detail="Admin actions are disabled: configure BLUETEAMX_ADMIN_API_KEY")
+    if not x_api_key or not hmac.compare_digest(x_api_key, ADMIN_API_KEY):
+        raise HTTPException(status_code=403, detail="Administrator API key required")
 
 
 def db_connection():
@@ -264,7 +214,6 @@ def list_events(
     search: str | None = None,
     source: str | None = None,
     limit: int = Query(default=500, ge=1, le=5000),
-    _auth: dict = Depends(require_api_key),
 ):
     result = EVENTS
     if source:
@@ -317,7 +266,7 @@ def update_alert(alert_id: str, update: AlertUpdate, _auth: None = Depends(requi
 
 
 @app.get("/api/v1/incidents")
-def list_incidents(status: str | None = None, severity: str | None = None, search: str | None = None, limit: int = Query(default=500, ge=1, le=2000), _auth: dict = Depends(require_api_key)):
+def list_incidents(status: str | None = None, severity: str | None = None, search: str | None = None, limit: int = Query(default=500, ge=1, le=2000)):
     result = INCIDENTS
     if status: result = [i for i in result if i["status"] == status]
     if severity: result = [i for i in result if i["severity"] == severity]
