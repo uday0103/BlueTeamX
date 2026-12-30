@@ -204,3 +204,20 @@ def test_destructive_clear_requires_separate_admin_key():
     admin_client = TestClient(app, headers={"X-API-Key": "admin-key"})
     missing_confirmation = admin_client.delete("/api/v1/data")
     assert missing_confirmation.status_code == 400
+
+
+def make_test_pcapng():
+    buffer = BytesIO()
+    writer = dpkt.pcapng.Writer(buffer)
+    tcp = dpkt.tcp.TCP(sport=51515, dport=53, flags=dpkt.tcp.TH_SYN)
+    ip = dpkt.ip.IP(src=b"\xcb\x00\x71\x0a", dst=b"\xcb\x00\x71\x14", p=dpkt.ip.IP_PROTO_TCP, data=tcp)
+    ip.len = len(ip)
+    eth = dpkt.ethernet.Ethernet(type=dpkt.ethernet.ETH_TYPE_IP, data=ip)
+    writer.writepkt(eth.pack(), ts=1700000000)
+    return buffer.getvalue()
+
+
+def test_pcapng_analysis_accepts_ng_format():
+    response = client.post("/api/v1/pcap/analyze", files={"file": ("lab.pcapng", make_test_pcapng(), "application/octet-stream")})
+    assert response.status_code == 200
+    assert response.json()["packet_count"] == 1
