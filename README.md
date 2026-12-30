@@ -1,21 +1,79 @@
 # BlueTeamX
 
-BlueTeamX is a hands-on SOC monitoring MVP for ingesting authorized security telemetry, applying explainable detection rules, and triaging alerts.
+BlueTeamX is a practical SOC monitoring and threat-detection workspace built with FastAPI, React, and Supabase PostgreSQL. It accepts normalized security telemetry, evaluates explainable starter detection rules, and supports analyst alert triage.
 
-## Working capabilities
-- Manual security-event submission from the dashboard.
-- Bulk JSON event ingestion.
-- Event explorer with search.
-- Detection rules for repeated authentication failures, suspicious process indicators, configurable IOC matching, and network-scan indicators.
-- Alert queue with severity, MITRE ATT&CK references, search, filtering, and status updates (New / In Progress / Closed).
-- Live API health and dashboard metrics.
+## Live deployment
 
-## Deployment
-- Frontend: https://blueteamx-dashboard.onrender.com
-- API: https://blueteamx-api.onrender.com
-- API documentation: https://blueteamx-api.onrender.com/docs
+- **Dashboard:** https://blueteamx-dashboard.onrender.com
+- **API:** https://blueteamx-api.onrender.com
+- **Interactive API docs:** https://blueteamx-api.onrender.com/docs
+- **Health endpoint:** https://blueteamx-api.onrender.com/health
 
-## Local setup (Windows PowerShell)
+## Capabilities
+
+- Manual single-event submission and bulk JSON ingestion (up to 1,000 events per batch).
+- Event explorer with source and text filtering.
+- Four explainable detection rules: brute-force indicators, suspicious process execution, configured IOC matches, and network-scan indicators.
+- Alert queue with severity, MITRE ATT&CK technique references, search, filters, and New / In Progress / Closed triage states.
+- Dashboard metrics for events, alerts, severity, status, and telemetry sources.
+- PostgreSQL persistence for events and alerts through Supabase.
+- GitHub Actions CI for Python tests and frontend production builds.
+
+## Architecture
+
+```text
+React dashboard (Render Static Site)
+          |
+          | HTTPS / JSON
+          v
+FastAPI service (Render)
+          |
+          | psycopg / PostgreSQL
+          v
+Supabase PostgreSQL
+  - security_events
+  - security_alerts
+```
+
+The API uses a server-side `DATABASE_URL` environment variable. The database password must never be committed to Git or exposed in frontend configuration. If the password contains URL-reserved characters, URL-encode the password component before saving the connection URI in Render.
+
+## Detection rules
+
+| Rule ID | Detection logic | MITRE ATT&CK |
+|---|---|---|
+| BTX-AUTH-001 | Five or more authentication failures for the same source IP and username within five minutes | T1110 |
+| BTX-PROC-001 | Configured suspicious process names or an encoded-command indicator | T1059 |
+| BTX-IOC-001 | Source or destination IP matches an operator-configured `BLUETEAMX_IOCS` list | T1071 |
+| BTX-NET-001 | Connection-attempt events from one source reach ten or more distinct destination IPs | T1046 |
+
+These are starter heuristics, not a substitute for a tuned production detection engineering programme. Validate alert context before taking action. The IOC list is empty by default.
+
+## API endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/` | Service identity and version |
+| GET | `/health` | API health and storage mode |
+| POST | `/api/v1/events/single` | Ingest one normalized event |
+| POST | `/api/v1/events` | Ingest a batch of 1–1,000 events |
+| GET | `/api/v1/events` | List/search events |
+| GET | `/api/v1/alerts` | List/filter alerts |
+| PATCH | `/api/v1/alerts/{alert_id}` | Update alert triage status |
+| GET | `/api/v1/metrics` | Dashboard metrics |
+| DELETE | `/api/v1/data?confirm=true` | Delete all events and alerts |
+
+## Normalized event format
+
+Required fields: `source`, `event_type`, and `host`.
+
+Supported sources: `windows`, `sysmon`, `linux`, `firewall`, `dns`, `network`, and `simulation`.
+
+Optional fields include `timestamp`, `source_ip`, `destination_ip`, `username`, `process_name`, `command_line`, `file_hash`, `domain`, and `details`. The `data_origin` field can be `real` or `simulated`.
+
+## Local development (Windows PowerShell)
+
+Backend:
+
 ```powershell
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -23,7 +81,8 @@ python -m pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-In another terminal:
+Frontend, in a second terminal:
+
 ```powershell
 cd frontend
 npm install
@@ -33,43 +92,37 @@ npm run dev
 
 Set `VITE_API_BASE_URL=http://127.0.0.1:8000` in `frontend/.env`.
 
-## API
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/health` | API health and current counts |
-| POST | `/api/v1/events/single` | Ingest one normalized event |
-| POST | `/api/v1/events` | Ingest a batch (1–1000 events) |
-| GET | `/api/v1/events` | Search/list ingested events |
-| GET | `/api/v1/alerts` | Search/filter alerts |
-| PATCH | `/api/v1/alerts/{alert_id}` | Update alert status |
-| GET | `/api/v1/metrics` | Dashboard metrics |
-| DELETE | `/api/v1/data?confirm=true` | Clear all runtime data |
+For persistent local storage, set `DATABASE_URL` in the backend environment to a PostgreSQL connection URI. Do not commit local environment files.
 
-## Normalized event schema
-Required: `source`, `event_type`, `host`. Optional fields include timestamp, source_ip, destination_ip, username, process_name, command_line, file_hash, domain and details.
+## Testing
 
-Allowed sources: `windows`, `sysmon`, `linux`, `firewall`, `dns`, `network`, `simulation`.
-
-## Detection rules
-| Rule | Detection |
-|---|---|
-| BTX-AUTH-001 | Five or more failed logins for the same source IP and username within five minutes |
-| BTX-PROC-001 | Configured suspicious process names or encoded-command indicator |
-| BTX-IOC-001 | Match against comma-separated `BLUETEAMX_IOCS` environment variable |
-| BTX-NET-001 | Ten or more distinct destination IPs from one source in connection-attempt events |
-
-IOC list is empty by default; configure only indicators you have a valid reason to monitor. Rules are starter heuristics and require tuning.
-
-## Data retention and security limitations
-- No login or registration is required or provided.
-- Current event and alert storage is in process memory. Render restarts or instance replacement clear the data. This is not durable storage.
-- No live endpoint agent is included. Events must be submitted manually or imported as normalized JSON.
-- Do not submit credentials, personal information, or confidential production telemetry. Use systems you own or are authorized to monitor.
-- This is a portfolio/lab MVP, not a production SIEM.
-
-## Continuous integration\nGitHub Actions runs the Python test suite and the frontend TypeScript/Vite production build on pushes and pull requests.\n\n## Tests\n```powershell
-python -m pytest
+```powershell
+python -m pytest -q
 ```
 
+Frontend production build:
+
+```powershell
+cd frontend
+npm ci
+npm run build
+```
+
+GitHub Actions runs backend tests and the frontend build on pushes to `main` and pull requests.
+
+## Security and limitations
+
+- This is a portfolio/lab MVP, not a production SIEM.
+- **The API currently has no user authentication or authorization.** Do not expose it to untrusted users or send confidential telemetry. Add an authentication gateway and authorization before production use.
+- The destructive clear-data endpoint is not protected by an application login. Do not treat it as safe for a public multi-user deployment.
+- Configure `CORS_ORIGINS` with only trusted frontend origins.
+- Do not submit credentials, personal information, or confidential production telemetry. Use systems you own or are authorized to monitor.
+- No live Windows/Sysmon endpoint collector is included. Events are submitted manually or imported as normalized JSON.
+- Detection rules are intentionally small starter heuristics and need tuning, enrichment, and analyst validation.
+- The Render free service may spin down when idle; the first request after inactivity can be delayed.
+
+See [docs/SECURITY.md](docs/SECURITY.md), [docs/DETECTION_RULES.md](docs/DETECTION_RULES.md), and [docs/ROADMAP.md](docs/ROADMAP.md).
+
 ## License
+
 Apache-2.0. See [LICENSE](LICENSE).
