@@ -2,7 +2,7 @@
 
 BlueTeamX includes a PowerShell collector at `collectors/windows_event_collector.ps1`.
 It reads a bounded lookback window from the local Windows Security and Sysmon Operational logs,
-normalizes supported records, and submits batches to the authenticated ingestion API.
+normalizes supported records, and submits records individually to the authenticated ingestion API, skipping duplicate event IDs.
 
 ## Supported event coverage
 
@@ -35,7 +35,7 @@ $env:BLUETEAMX_LOOKBACK_MINUTES = "10"
 
 Use a scheduled task to run the collector at a chosen interval. Set the lookback window slightly
 longer than the schedule interval to tolerate missed runs; duplicate event IDs are rejected by the
-API, so the collector may report a conflict if a prior window overlaps. Run as an account with
+API, so overlapping polling windows are safe; duplicate records are skipped by the collector. Run as an account with
 least privilege and protect the scheduled task's environment and execution context.
 
 ## Scope and limitations
@@ -43,6 +43,6 @@ least privilege and protect the scheduled task's environment and execution conte
 - The collector is read-only against local event logs and sends events to BlueTeamX.
 - Sysmon must already be installed and configured; the collector does not install or configure it.
 - Windows Security event field availability depends on audit policy and event version.
-- The collector does not currently persist a local checkpoint or retry failed batches.
+- The collector does not currently persist a local checkpoint or retry failed requests.
 - This is a starter endpoint collector. Validate field mappings in your environment before relying
   on it for production monitoring.
