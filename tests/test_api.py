@@ -148,9 +148,9 @@ def make_test_pcap():
     buffer = BytesIO()
     writer = dpkt.pcap.Writer(buffer)
     tcp = dpkt.tcp.TCP(sport=51515, dport=443, flags=dpkt.tcp.TH_SYN)
-    ip = dpkt.ip.IP(src=b"\\xcb\\x00\\x71\\x0a", dst=b"\\xcb\\x00\\x71\\x14", p=dpkt.ip.IP_PROTO_TCP, data=tcp)
+    ip = dpkt.ip.IP(src=b"\xcb\x00\x71\x0a", dst=b"\xcb\x00\x71\x14", p=dpkt.ip.IP_PROTO_TCP, data=tcp)
     ip.len = len(ip)
-    eth = dpkt.ethernet.Ethernet(src=b"\\x00\\x11\\x22\\x33\\x44\\x55", dst=b"\\x66\\x77\\x88\\x99\\xaa\\xbb", type=dpkt.ethernet.ETH_TYPE_IP, data=ip)
+    eth = dpkt.ethernet.Ethernet(src=b"\x00\x11\x22\x33\x44\x55", dst=b"\x66\x77\x88\x99\xaa\xbb", type=dpkt.ethernet.ETH_TYPE_IP, data=ip)
     writer.writepkt(eth.pack(), ts=1700000000)
     return buffer.getvalue()
 
@@ -182,7 +182,7 @@ def make_syn_scan_pcap():
     writer = dpkt.pcap.Writer(buffer)
     for port in range(30000, 30020):
         tcp = dpkt.tcp.TCP(sport=51515, dport=port, flags=dpkt.tcp.TH_SYN)
-        ip = dpkt.ip.IP(src=b"\\xcb\\x00\\x71\\x0a", dst=b"\\xcb\\x00\\x71\\x14", p=dpkt.ip.IP_PROTO_TCP, data=tcp)
+        ip = dpkt.ip.IP(src=b"\xcb\x00\x71\x0a", dst=b"\xcb\x00\x71\x14", p=dpkt.ip.IP_PROTO_TCP, data=tcp)
         ip.len = len(ip)
         eth = dpkt.ethernet.Ethernet(type=dpkt.ethernet.ETH_TYPE_IP, data=ip)
         writer.writepkt(eth.pack(), ts=1700000000 + port)
