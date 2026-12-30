@@ -34,6 +34,7 @@ app.add_middleware(
 
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 API_KEY = os.getenv("BLUETEAMX_API_KEY", "").strip()
+ADMIN_API_KEY = os.getenv("BLUETEAMX_ADMIN_API_KEY", "").strip()
 EVENTS: list[SecurityEvent] = []
 ALERTS: list[Alert] = []
 INCIDENTS: list[dict] = []
@@ -62,10 +63,20 @@ class AlertUpdate(BaseModel):
 
 def require_api_key(x_api_key: str = Header(default="", alias="X-API-Key")) -> None:
     """Fail closed until an operator configures a server-side API key."""
-    if not API_KEY:
-        raise HTTPException(status_code=503, detail="Write access is disabled: configure BLUETEAMX_API_KEY")
-    if not x_api_key or not hmac.compare_digest(x_api_key, API_KEY):
-        raise HTTPException(status_code=401, detail="A valid X-API-Key header is required")
+    if not API_KEY and not ADMIN_API_KEY:
+        raise HTTPException(status_code=503, detail="Write access is disabled: configure an operator or admin API key")
+    valid_operator = bool(API_KEY) and bool(x_api_key) and hmac.compare_digest(x_api_key, API_KEY)
+    valid_admin = bool(ADMIN_API_KEY) and bool(x_api_key) and hmac.compare_digest(x_api_key, ADMIN_API_KEY)
+    if not (valid_operator or valid_admin):
+        raise HTTPException(status_code=401, detail="A valid operator or admin X-API-Key is required")
+
+
+def require_admin_key(x_api_key: str = Header(default="", alias="X-API-Key")) -> None:
+    """Require the separately configured administrator credential for destructive actions."""
+    if not ADMIN_API_KEY:
+        raise HTTPException(status_code=503, detail="Admin actions are disabled: configure BLUETEAMX_ADMIN_API_KEY")
+    if not x_api_key or not hmac.compare_digest(x_api_key, ADMIN_API_KEY):
+        raise HTTPException(status_code=403, detail="Administrator API key required")
 
 
 def db_connection():
@@ -169,7 +180,8 @@ def root():
 def health():
     return {
         "status": "healthy",
-        "write_access": "enabled" if API_KEY else "locked",
+        "write_access": "enabled" if (API_KEY or ADMIN_API_KEY) else "locked",
+        "admin_actions": "enabled" if ADMIN_API_KEY else "disabled",
         "storage": "supabase-postgres" if DATABASE_URL else "in-memory",
         "events": len(EVENTS),
         "alerts": len(ALERTS),
@@ -389,7 +401,7 @@ def metrics():
 
 
 @app.delete("/api/v1/data")
-def clear_workspace(confirm: bool = False, _auth: None = Depends(require_api_key)):
+def clear_workspace(confirm: bool = False, _auth: None = Depends(require_admin_key)):
     if not confirm:
         raise HTTPException(status_code=400, detail="Set confirm=true to clear all events, alerts and incidents")
     if DATABASE_URL:
