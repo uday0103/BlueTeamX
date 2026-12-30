@@ -77,7 +77,7 @@ These are starter heuristics, not a substitute for a tuned production detection 
 | POST | `/api/v1/incidents/{incident_id}/notes` | Add an analyst note |
 | GET | `/api/v1/incidents/{incident_id}/evidence` | Export linked incident, alert and event evidence (operator key required) |
 | GET | `/api/v1/metrics` | Dashboard metrics |
-| DELETE | `/api/v1/data?confirm=true` | Delete all events and alerts |
+| DELETE | `/api/v1/data?confirm=true` | Delete all events, alerts and incidents (admin key required) |
 
 ## Normalized event format
 
