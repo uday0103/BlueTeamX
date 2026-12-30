@@ -1,4 +1,7 @@
+import os
+
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.detection import (
     detect_brute_force,
@@ -12,6 +15,21 @@ app = FastAPI(
     title="BlueTeamX API",
     description="Practical SOC monitoring and threat-detection MVP",
     version="0.1.0",
+)
+
+# Configure comma-separated frontend origins in CORS_ORIGINS.
+# Wildcard is the demo default; do not use it with credentialed authentication.
+origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "*").split(",")
+    if origin.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
 )
 
 EVENTS: list[SecurityEvent] = []
@@ -29,16 +47,19 @@ def health():
 
 
 def evaluate_new_event(event: SecurityEvent) -> list[Alert]:
-    """Evaluate only the new event for single-event rules and the rolling batch for brute force."""
-    new_alerts = (
+    """Evaluate new-event rules and batch rules, then suppress duplicate findings."""
+    candidates = (
         detect_suspicious_process([event])
         + detect_ioc_match([event])
         + detect_port_scan(EVENTS)
         + detect_brute_force(EVENTS)
     )
+    existing = {(a.rule_id, tuple(a.event_ids)) for a in ALERTS}
     unique: dict[tuple[str, tuple[str, ...]], Alert] = {}
-    for alert in new_alerts:
-        unique[(alert.rule_id, tuple(alert.event_ids))] = alert
+    for alert in candidates:
+        signature = (alert.rule_id, tuple(alert.event_ids))
+        if signature not in existing:
+            unique[signature] = alert
     return list(unique.values())
 
 
