@@ -171,7 +171,7 @@ export default function App() {
           </div>
           <div className="panel activity-panel">
             <div className="panel-head"><div><div className="eyebrow">TELEMETRY STREAM</div><h2>Recent activity</h2></div><button onClick={()=>setTab("events")}>Explore events →</button></div>
-            {events.slice(0,4).map(event=><div className="activity-item" key={event.event_id}><span className="activity-dot"/><div><strong>{event.event_type.replaceAll("_"," ")}</strong><small>{event.host} · {event.source}</small></div><time>{new Date(event.timestamp).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</time></div>)}
+            {events.slice(0,4).map(event=><div className="activity-item" key={event.event_id}><span className="activity-dot"/><div><strong>{event.event_type.replace(/_/g," ")}</strong><small>{event.host} · {event.source}</small></div><time>{new Date(event.timestamp).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</time></div>)}
             {events.length===0&&<div className="empty">Waiting for telemetry.</div>}
           </div>
         </section>
