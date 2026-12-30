@@ -13,6 +13,7 @@ type Alert = {
   mitre_attack: string[]; event_ids: string[]; created_at: string;
   status: "New" | "In Progress" | "Closed";
 };
+type Incident = { incident_id:string; title:string; description:string; severity:"Critical"|"High"|"Medium"|"Low"; status:"Open"|"Investigating"|"Contained"|"Resolved"|"Closed"; assignee?:string|null; alert_ids:string[]; event_ids:string[]; analyst_notes:{note:string;created_at:string}[]; created_at:string };
 type Metrics = {
   total_events: number; total_alerts: number; open_alerts: number;
   events_by_source?: Record<string, number>; alerts_by_severity?: Record<string, number>;
@@ -24,9 +25,9 @@ const emptyEvent = {
 };
 
 export default function App() {
-  const [tab, setTab] = useState<"overview" | "alerts" | "events" | "ingest">("overview");
+  const [tab, setTab] = useState<"overview" | "alerts" | "events" | "ingest" | "incidents">("overview");
   const [alerts, setAlerts] = useState<Alert[]>([]);
-  const [events, setEvents] = useState<EventRecord[]>([]);
+  const [events, setEvents] = useState<EventRecord[]>([]);\n  const [incidents, setIncidents] = useState<Incident[]>([]);
   const [metrics, setMetrics] = useState<Metrics>({ total_events: 0, total_alerts: 0, open_alerts: 0 });
   const [apiState, setApiState] = useState<"checking" | "online" | "offline">("checking");
   const [apiKey, setApiKey] = useState("");
@@ -41,12 +42,12 @@ export default function App() {
   const refresh = useCallback(async () => {
     if (!API) { setApiState("offline"); return; }
     try {
-      const [h, a, e, m] = await Promise.all([
+      const [h, a, e, m, inc] = await Promise.all([
         fetch(`${API}/health`), fetch(`${API}/api/v1/alerts`),
-        fetch(`${API}/api/v1/events`), fetch(`${API}/api/v1/metrics`)
+        fetch(`${API}/api/v1/events`), fetch(`${API}/api/v1/metrics`), fetch(`${API}/api/v1/incidents`)
       ]);
-      if (![h, a, e, m].every(r => r.ok)) throw new Error("API request failed");
-      setAlerts(await a.json()); setEvents(await e.json()); setMetrics(await m.json());
+      if (![h, a, e, m, inc].every(r => r.ok)) throw new Error("API request failed");
+      setAlerts(await a.json()); setEvents(await e.json()); setMetrics(await m.json()); setIncidents(await inc.json());
       setApiState("online");
     } catch { setApiState("offline"); }
   }, []);
@@ -88,12 +89,12 @@ export default function App() {
     finally { setBusy(false); if (fileRef.current) fileRef.current.value = ""; }
   }
 
-  async function changeAlert(alertId: string, next: Alert["status"]) {
+  async function promoteAlert(alertId:string) {\n    const r=await fetch(`${API}/api/v1/alerts/${alertId}/incident`,{method:"POST",headers:{"X-API-Key":apiKey}});\n    const body=await r.json(); if(!r.ok){setMessage(body.detail||"Could not create incident");return;}\n    setMessage(`Incident ${body.incident_id} created or already linked.`); await refresh(); setTab("incidents");\n  }\n\n  async function changeIncident(id:string,next:Incident["status"]) {\n    const r=await fetch(`${API}/api/v1/incidents/${id}`,{method:"PATCH",headers:{"Content-Type":"application/json","X-API-Key":apiKey},body:JSON.stringify({status:next})});\n    if(!r.ok){setMessage("Could not update incident");return;} await refresh();\n  }\n\n  async function changeAlert(alertId: string, next: Alert["status"]) {
     const r = await fetch(`${API}/api/v1/alerts/${alertId}`, { method: "PATCH", headers: { "Content-Type": "application/json", "X-API-Key": apiKey }, body: JSON.stringify({ status: next }) });
     if (!r.ok) { setMessage("Could not update alert status"); return; } await refresh();
   }
 
-  const nav = [{id:"overview",label:"Overview",glyph:"◈"},{id:"alerts",label:"Alert queue",glyph:"▤"},{id:"events",label:"Event explorer",glyph:"⌕"},{id:"ingest",label:"Ingest events",glyph:"＋"}] as const;
+  const nav = [{id:"overview",label:"Overview",glyph:"◈"},{id:"alerts",label:"Alert queue",glyph:"▤"},{id:"events",label:"Event explorer",glyph:"⌕"},{id:"ingest",label:"Ingest events",glyph:"＋"},{id:"incidents",label:"Incidents",glyph:"◎"}] as const;
   return <main className="shell">
     <aside className="sidebar">
       <div className="brand"><span className="brand-mark">B</span><span>BlueTeam<span className="accent">X</span><small>SECURITY OPERATIONS</small></span></div>
@@ -102,7 +103,7 @@ export default function App() {
       <div className="sidebar-bottom"><span className="pulse"></span> SOC workspace <small>LIVE TELEMETRY</small></div>
     </aside>
     <section className="content">
-      <header className="topbar"><div><div className="eyebrow">SECURITY OPERATIONS CENTER / {tab.toUpperCase()}</div><h1>{tab==="overview"?"Operations overview":tab==="alerts"?"Alert queue":tab==="events"?"Event explorer":"Event ingestion"}</h1><p>Ingest security telemetry, review detections and manage investigation status.</p></div><div className="top-actions"><input aria-label="API key" type="password" autoComplete="off" placeholder="Operator API key" value={apiKey} onChange={e=>setApiKey(e.target.value)} /><div className={`connection ${apiState}`}><i/> API {apiState.toUpperCase()}</div></div></header>
+      <header className="topbar"><div><div className="eyebrow">SECURITY OPERATIONS CENTER / {tab.toUpperCase()}</div><h1>{tab==="overview"?"Operations overview":tab==="alerts"?"Alert queue":tab==="events"?"Event explorer":tab==="incidents"?"Incident management":"Event ingestion"}</h1><p>Ingest security telemetry, review detections and manage investigation status.</p></div><div className="top-actions"><input aria-label="API key" type="password" autoComplete="off" placeholder="Operator API key" value={apiKey} onChange={e=>setApiKey(e.target.value)} /><div className={`connection ${apiState}`}><i/> API {apiState.toUpperCase()}</div></div></header>
       {apiState==="offline" && <div className="notice error">Backend unavailable. Check the Render API service and VITE_API_BASE_URL.</div>}
       {message && <div className="notice">{message}<button onClick={()=>setMessage("")}>Dismiss</button></div>}
       {tab==="overview" && <>
@@ -113,12 +114,13 @@ export default function App() {
           <article className="stat-card"><span>Detection rules</span><strong>04</strong><small>Enabled on ingestion</small></article>
         </section>
         <section className="overview-grid">
-          <div className="panel"><div className="panel-head"><div><div className="eyebrow">DETECTION MONITOR</div><h2>Latest alerts</h2></div><button onClick={()=>setTab("alerts")}>View queue →</button></div><AlertTable rows={alerts.slice(0,6)} onChange={changeAlert}/></div>
+          <div className="panel"><div className="panel-head"><div><div className="eyebrow">DETECTION MONITOR</div><h2>Latest alerts</h2></div><button onClick={()=>setTab("alerts")}>View queue →</button></div><AlertTable rows={alerts.slice(0,6)} onChange={changeAlert} onIncident={promoteAlert}/></div>
           <div className="panel"><div className="eyebrow">INGESTION SOURCES</div><h2>Telemetry distribution</h2>{Object.entries(metrics.events_by_source||{}).length===0?<div className="empty">No telemetry received yet.</div>:Object.entries(metrics.events_by_source||{}).map(([k,v])=><div className="source-row" key={k}><span>{k}</span><strong>{v}</strong></div>)}</div>
         </section>
       </>}
-      {tab==="alerts" && <section className="panel"><div className="panel-head"><div><div className="eyebrow">DETECTION MONITOR</div><h2>All alerts ({filteredAlerts.length})</h2></div><button onClick={refresh}>↻ Refresh</button></div><div className="filters"><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search title, description or rule..."/><select value={severity} onChange={e=>setSeverity(e.target.value)}><option>All</option>{["Critical","High","Medium","Low","Informational"].map(x=><option key={x}>{x}</option>)}</select><select value={status} onChange={e=>setStatus(e.target.value)}><option>All</option>{["New","In Progress","Closed"].map(x=><option key={x}>{x}</option>)}</select></div><AlertTable rows={filteredAlerts} onChange={changeAlert}/></section>}
+      {tab==="alerts" && <section className="panel"><div className="panel-head"><div><div className="eyebrow">DETECTION MONITOR</div><h2>All alerts ({filteredAlerts.length})</h2></div><button onClick={refresh}>↻ Refresh</button></div><div className="filters"><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search title, description or rule..."/><select value={severity} onChange={e=>setSeverity(e.target.value)}><option>All</option>{["Critical","High","Medium","Low","Informational"].map(x=><option key={x}>{x}</option>)}</select><select value={status} onChange={e=>setStatus(e.target.value)}><option>All</option>{["New","In Progress","Closed"].map(x=><option key={x}>{x}</option>)}</select></div><AlertTable rows={filteredAlerts} onChange={changeAlert} onIncident={promoteAlert}/></section>}
       {tab==="events" && <section className="panel"><div className="panel-head"><div><div className="eyebrow">RAW TELEMETRY</div><h2>Ingested events ({filteredEvents.length})</h2></div><button onClick={()=>setTab("ingest")}>＋ Ingest events</button></div><div className="filters"><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search host, user, IP, event type..."/></div><div className="table-wrap"><table><thead><tr><th>TIME</th><th>SOURCE</th><th>EVENT</th><th>HOST</th><th>IDENTITY / IP</th><th>ORIGIN</th></tr></thead><tbody>{filteredEvents.map(e=><tr key={e.event_id}><td className="mono">{new Date(e.timestamp).toLocaleString()}</td><td>{e.source}</td><td><strong>{e.event_type}</strong></td><td>{e.host}</td><td className="mono">{e.username||e.source_ip||e.destination_ip||"—"}</td><td>{e.data_origin}</td></tr>)}</tbody></table></div>{filteredEvents.length===0&&<div className="empty">No events match this search.</div>}</section>}
+      {tab==="incidents" && <section className="panel"><div className="panel-head"><div><div className="eyebrow">CASE MANAGEMENT</div><h2>Incidents ({incidents.length})</h2></div><button onClick={refresh}>↻ Refresh</button></div><div className="table-wrap"><table><thead><tr><th>INCIDENT</th><th>SEVERITY</th><th>STATUS</th><th>ASSIGNEE</th><th>LINKED ALERTS</th><th>UPDATE</th></tr></thead><tbody>{incidents.map(i=><tr key={i.incident_id}><td><strong>{i.title}</strong><small className="mono">{i.incident_id} · {i.event_ids.length} events</small><small>{i.description}</small></td><td><span className={`severity ${i.severity.toLowerCase()}`}>{i.severity}</span></td><td><span className="status">{i.status}</span></td><td>{i.assignee||"Unassigned"}</td><td>{i.alert_ids.length}</td><td><select aria-label={`Update ${i.incident_id}`} value={i.status} onChange={e=>changeIncident(i.incident_id,e.target.value as Incident["status"])}>{["Open","Investigating","Contained","Resolved","Closed"].map(x=><option key={x}>{x}</option>)}</select></td></tr>)}</tbody></table></div>{incidents.length===0&&<div className="empty">No incidents yet. Promote an alert from the alert queue to create an investigation.</div>}</section>}
       {tab==="ingest" && <section className="ingest-grid"><form className="panel ingest-form" onSubmit={submitEvent}><div className="eyebrow">MANUAL EVENT SUBMISSION</div><h2>Submit security event</h2><p className="form-help">Enter a real or authorized lab observation. Required fields are marked.</p><div className="form-grid">
         <label>Source<select value={form.source} onChange={e=>setForm({...form,source:e.target.value})}>{["windows","sysmon","linux","firewall","dns","network"].map(x=><option key={x}>{x}</option>)}</select></label>
         <label>Event type *<input required value={form.event_type} onChange={e=>setForm({...form,event_type:e.target.value})}/></label>
@@ -136,6 +138,6 @@ export default function App() {
   </main>;
 }
 
-function AlertTable({rows,onChange}:{rows:Alert[];onChange:(id:string,s:Alert["status"])=>void}) {
-  return <div className="table-wrap"><table><thead><tr><th>SEVERITY</th><th>ALERT / DESCRIPTION</th><th>RULE</th><th>MITRE ATT&CK</th><th>STATUS</th><th>UPDATE</th></tr></thead><tbody>{rows.map(a=><tr key={a.alert_id}><td><span className={`severity ${a.severity.toLowerCase()}`}>{a.severity}</span></td><td><strong>{a.title}</strong><small>{a.description}</small></td><td className="mono">{a.rule_id}</td><td className="mono">{a.mitre_attack.join(", ")||"—"}</td><td><span className="status">{a.status}</span></td><td><select aria-label={`Update ${a.title} status`} value={a.status} onChange={e=>onChange(a.alert_id,e.target.value as Alert["status"])}><option>New</option><option>In Progress</option><option>Closed</option></select></td></tr>)}</tbody></table>{rows.length===0&&<div className="empty">No alerts yet. Ingest security events to evaluate detection rules.</div>}</div>;
+function AlertTable({rows,onChange,onIncident}:{rows:Alert[];onChange:(id:string,s:Alert["status"])=>void;onIncident:(id:string)=>void}) {
+  return <div className="table-wrap"><table><thead><tr><th>SEVERITY</th><th>ALERT / DESCRIPTION</th><th>RULE</th><th>MITRE ATT&CK</th><th>STATUS</th><th>UPDATE</th><th>CASE</th></tr></thead><tbody>{rows.map(a=><tr key={a.alert_id}><td><span className={`severity ${a.severity.toLowerCase()}`}>{a.severity}</span></td><td><strong>{a.title}</strong><small>{a.description}</small></td><td className="mono">{a.rule_id}</td><td className="mono">{a.mitre_attack.join(", ")||"—"}</td><td><span className="status">{a.status}</span></td><td><select aria-label={`Update ${a.title} status`} value={a.status} onChange={e=>onChange(a.alert_id,e.target.value as Alert["status"])}><option>New</option><option>In Progress</option><option>Closed</option></select></td><td><button onClick={()=>onIncident(a.alert_id)}>Create incident</button></td></tr>)}</tbody></table>{rows.length===0&&<div className="empty">No alerts yet. Ingest security events to evaluate detection rules.</div>}</div>;
 }
