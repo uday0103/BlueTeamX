@@ -67,8 +67,7 @@ IOC list is empty by default; configure only indicators you have a valid reason 
 - Do not submit credentials, personal information, or confidential production telemetry. Use systems you own or are authorized to monitor.
 - This is a portfolio/lab MVP, not a production SIEM.
 
-## Tests
-```powershell
+## Continuous integration\nGitHub Actions runs the Python test suite and the frontend TypeScript/Vite production build on pushes and pull requests.\n\n## Tests\n```powershell
 python -m pytest
 ```
 
