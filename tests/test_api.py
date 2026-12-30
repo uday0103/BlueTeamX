@@ -109,9 +109,10 @@ def test_detection_rule_catalog_exposes_enabled_rules_and_mitre():
     response = client.get("/api/v1/rules")
     assert response.status_code == 200
     rules = {item["rule_id"]: item for item in response.json()}
-    assert len(rules) == 7
+    assert len(rules) == 8
     assert "T1098" in rules["BTX-ID-001"]["mitre_attack"]
     assert "T1071.004" in rules["BTX-DNS-001"]["mitre_attack"]
+    assert "T1048" in rules["BTX-EXF-001"]["mitre_attack"]
 
 
 def test_incident_can_be_created_updated_and_noted():
@@ -230,3 +231,27 @@ def test_dashboard_read_endpoints_remain_public_without_login():
     assert public_client.get("/api/v1/incidents").status_code == 200
     assert public_client.get("/api/v1/metrics").status_code == 200
     assert public_client.get("/api/v1/rules").status_code == 200
+
+def test_incident_evidence_export_includes_linked_alerts_and_events():
+    now = datetime.now(timezone.utc)
+    payload = [event_payload(event_id=f"evidence-{i}", timestamp=(now + timedelta(seconds=i)).isoformat()) for i in range(5)]
+    alert = client.post("/api/v1/events", json=payload).json()[0]
+    incident = client.post(f"/api/v1/alerts/{alert['alert_id']}/incident").json()
+    response = client.get(f"/api/v1/incidents/{incident['incident_id']}/evidence")
+    assert response.status_code == 200
+    bundle = response.json()
+    assert bundle["export_type"] == "blueteamx_incident_evidence"
+    assert bundle["evidence_summary"]["linked_alert_count"] == 1
+    assert bundle["evidence_summary"]["linked_event_count"] == 5
+
+
+def test_incident_evidence_export_requires_operator_key():
+    public_client = TestClient(app)
+    response = public_client.get("/api/v1/incidents/INC-NOTREAL/evidence")
+    assert response.status_code == 401
+
+
+def test_alert_listing_is_public_but_alert_updates_are_protected():
+    public_client = TestClient(app)
+    assert public_client.get("/api/v1/alerts").status_code == 200
+    assert public_client.patch("/api/v1/alerts/not-real", json={"status":"Closed"}).status_code == 401
