@@ -1,0 +1,1 @@
+"""BlueTeamX application package."""
