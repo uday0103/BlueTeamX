@@ -29,6 +29,7 @@ export default function App() {
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [metrics, setMetrics] = useState<Metrics>({ total_events: 0, total_alerts: 0, open_alerts: 0 });
   const [apiState, setApiState] = useState<"checking" | "online" | "offline">("checking");
+  const [apiKey, setApiKey] = useState("");
   const [query, setQuery] = useState("");
   const [severity, setSeverity] = useState("All");
   const [status, setStatus] = useState("All");
@@ -67,7 +68,7 @@ export default function App() {
       username: form.username || null, process_name: form.process_name || null, command_line: form.command_line || null,
       domain: form.domain || null, data_origin: "real" };
     try {
-      const r = await fetch(`${API}/api/v1/events/single`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const r = await fetch(`${API}/api/v1/events/single`, { method: "POST", headers: { "Content-Type": "application/json", "X-API-Key": apiKey }, body: JSON.stringify(payload) });
       const body = await r.json(); if (!r.ok) throw new Error(body.detail || "Event submission failed");
       setMessage(`Event ingested. ${body.length} alert(s) generated.`); setForm(emptyEvent); await refresh(); setTab("alerts");
     } catch (err) { setMessage(err instanceof Error ? err.message : "Submission failed"); }
@@ -88,7 +89,7 @@ export default function App() {
   }
 
   async function changeAlert(alertId: string, next: Alert["status"]) {
-    const r = await fetch(`${API}/api/v1/alerts/${alertId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: next }) });
+    const r = await fetch(`${API}/api/v1/alerts/${alertId}`, { method: "PATCH", headers: { "Content-Type": "application/json", "X-API-Key": apiKey }, body: JSON.stringify({ status: next }) });
     if (!r.ok) { setMessage("Could not update alert status"); return; } await refresh();
   }
 
@@ -101,7 +102,7 @@ export default function App() {
       <div className="sidebar-bottom"><span className="pulse"></span> SOC workspace <small>LIVE TELEMETRY</small></div>
     </aside>
     <section className="content">
-      <header className="topbar"><div><div className="eyebrow">SECURITY OPERATIONS CENTER / {tab.toUpperCase()}</div><h1>{tab==="overview"?"Operations overview":tab==="alerts"?"Alert queue":tab==="events"?"Event explorer":"Event ingestion"}</h1><p>Ingest security telemetry, review detections and manage investigation status.</p></div><div className={`connection ${apiState}`}><i/> API {apiState.toUpperCase()}</div></header>
+      <header className="topbar"><div><div className="eyebrow">SECURITY OPERATIONS CENTER / {tab.toUpperCase()}</div><h1>{tab==="overview"?"Operations overview":tab==="alerts"?"Alert queue":tab==="events"?"Event explorer":"Event ingestion"}</h1><p>Ingest security telemetry, review detections and manage investigation status.</p></div><div className="top-actions"><input aria-label="API key" type="password" autoComplete="off" placeholder="Operator API key" value={apiKey} onChange={e=>setApiKey(e.target.value)} /><div className={`connection ${apiState}`}><i/> API {apiState.toUpperCase()}</div></div></header>
       {apiState==="offline" && <div className="notice error">Backend unavailable. Check the Render API service and VITE_API_BASE_URL.</div>}
       {message && <div className="notice">{message}<button onClick={()=>setMessage("")}>Dismiss</button></div>}
       {tab==="overview" && <>
@@ -128,7 +129,7 @@ export default function App() {
         <label>Process name<input value={form.process_name} onChange={e=>setForm({...form,process_name:e.target.value})}/></label>
         <label>Domain<input value={form.domain} onChange={e=>setForm({...form,domain:e.target.value})}/></label>
         <label className="wide">Command line<input value={form.command_line} onChange={e=>setForm({...form,command_line:e.target.value})}/></label>
-      </div><button className="primary" disabled={busy||apiState!=="online"}>{busy?"Submitting...":"Submit event and run detections"}</button></form>
+      </div><button className="primary" disabled={busy||apiState!=="online"||!apiKey}>{busy?"Submitting...":"Submit event and run detections"}</button></form>
       <div className="panel"><div className="eyebrow">BULK INGESTION</div><h2>Import JSON events</h2><p className="form-help">Upload a JSON object or an array of normalized event objects. Each event must include source, event_type and host.</p><button className="primary" disabled={busy||apiState!=="online"} onClick={()=>fileRef.current?.click()}>{busy?"Importing...":"Choose JSON file"}</button><input ref={fileRef} hidden type="file" accept=".json,application/json" onChange={e=>uploadFile(e.target.files?.[0])}/><div className="format-note">Supported sources: Windows, Sysmon, Linux, Firewall, DNS and Network. Invalid records are rejected with validation details.</div></div></section>}
       <footer>BlueTeamX <span>·</span> SOC monitoring and detection workspace <span>·</span> Authorized telemetry only</footer>
     </section>
