@@ -233,8 +233,7 @@ def list_alerts(
     severity: str | None = None,
     search: str | None = None,
     limit: int = Query(default=500, ge=1, le=5000),
-    _auth: dict = Depends(require_api_key),
-):
+ ):
     result = ALERTS
     if status:
         result = [a for a in result if a.status == status]
