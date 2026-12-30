@@ -71,7 +71,9 @@ def health():
 
 
 @app.post("/api/v1/events", response_model=list[Alert])
-def ingest_events(events: list[SecurityEvent]):\n    if not 1 <= len(events) <= 1000:\n        raise HTTPException(status_code=422, detail="Submit between 1 and 1000 events per batch")
+def ingest_events(events: list[SecurityEvent]):
+    if not 1 <= len(events) <= 1000:
+        raise HTTPException(status_code=422, detail="Submit between 1 and 1000 events per batch")
     existing_ids = {event.event_id for event in EVENTS}
     incoming_ids = [event.event_id for event in events]
     if len(incoming_ids) != len(set(incoming_ids)) or any(eid in existing_ids for eid in incoming_ids):
