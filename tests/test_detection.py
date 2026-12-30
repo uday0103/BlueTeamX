@@ -5,6 +5,9 @@ from app.detection import (
     detect_brute_force,
     detect_ioc_match,
     detect_port_scan,
+    detect_privilege_escalation,
+    detect_remote_execution,
+    detect_dns_anomaly,
     detect_suspicious_process,
 )
 from app.models import SecurityEvent
@@ -70,3 +73,36 @@ def test_port_scan_detection():
         for index in range(1, 11)
     ]
     assert len(detect_port_scan(events)) == 1
+
+
+
+def test_privilege_escalation_detection():
+    alert = detect_privilege_escalation([
+        event(event_type="user_added_to_admin_group", username="test-user")
+    ])
+    assert len(alert) == 1
+    assert alert[0].rule_id == "BTX-ID-001"
+    assert "T1098" in alert[0].mitre_attack
+
+
+def test_remote_execution_detection_requires_process_and_event_type():
+    alert = detect_remote_execution([
+        event(event_type="process_creation", process_name="psexec.exe")
+    ])
+    assert len(alert) == 1
+    assert alert[0].rule_id == "BTX-LAT-001"
+    assert detect_remote_execution([event(process_name="psexec.exe")]) == []
+
+
+def test_long_dns_label_detection():
+    alert = detect_dns_anomaly([
+        event(event_type="dns_query", domain=("a" * 50) + ".example.test")
+    ])
+    assert len(alert) == 1
+    assert alert[0].rule_id == "BTX-DNS-001"
+
+
+def test_normal_dns_query_does_not_alert():
+    assert detect_dns_anomaly([
+        event(event_type="dns_query", domain="login.example.com")
+    ]) == []
