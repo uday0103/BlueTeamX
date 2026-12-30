@@ -2,12 +2,14 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
+import app.main as main
 from app.main import app, EVENTS, ALERTS
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-API-Key": "test-key"})
 
 
 def setup_function():
+    main.API_KEY = "test-key"
     EVENTS.clear()
     ALERTS.clear()
 
@@ -84,3 +86,14 @@ def test_alert_status_can_be_updated():
 
 def test_batch_size_is_validated():
     assert client.post("/api/v1/events", json=[]).status_code == 422
+
+
+def test_write_endpoint_rejects_missing_api_key():
+    unauthenticated = TestClient(app)
+    response = unauthenticated.post("/api/v1/events/single", json=event_payload())
+    assert response.status_code == 401
+
+
+def test_health_reports_write_access_state():
+    response = client.get("/health")
+    assert response.json()["write_access"] == "enabled"
