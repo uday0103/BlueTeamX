@@ -45,10 +45,6 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     if (!API) { setApiState("offline"); return; }
-    try { const health = await fetch(`${API}/health`); setApiState(health.ok ? "online" : "offline"); }
-      catch { setApiState("offline"); }
-      return;
-    }
     try {
       const [h, a, e, m, inc] = await Promise.all([
         fetch(`${API}/health`), fetch(`${API}/api/v1/alerts`),
