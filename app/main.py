@@ -3,7 +3,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Body, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -71,7 +71,7 @@ def health():
 
 
 @app.post("/api/v1/events", response_model=list[Alert])
-def ingest_events(events: list[SecurityEvent] = Field(min_length=1, max_length=1000)):
+def ingest_events(events: list[SecurityEvent] = Body(..., min_length=1, max_length=1000)):
     existing_ids = {event.event_id for event in EVENTS}
     incoming_ids = [event.event_id for event in events]
     if len(incoming_ids) != len(set(incoming_ids)) or any(eid in existing_ids for eid in incoming_ids):
