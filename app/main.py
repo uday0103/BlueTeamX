@@ -10,12 +10,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from app.detection import (
-    detect_brute_force,
-    detect_ioc_match,
-    detect_port_scan,
-    detect_suspicious_process,
-)
+from app.detection import run_detections
 from app.models import Alert, SecurityEvent
 
 app = FastAPI(
@@ -110,12 +105,7 @@ def persist_alerts(alerts: list[Alert]) -> None:
 
 
 def evaluate_events() -> list[Alert]:
-    candidates = (
-        detect_brute_force(EVENTS)
-        + detect_suspicious_process(EVENTS)
-        + detect_ioc_match(EVENTS)
-        + detect_port_scan(EVENTS)
-    )
+    candidates = run_detections(EVENTS)
     existing = {(a.rule_id, tuple(a.event_ids)) for a in ALERTS}
     fresh = []
     seen = set()
