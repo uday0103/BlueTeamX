@@ -236,3 +236,27 @@ footer{margin-top:16px;border-top:1px solid rgba(40,62,86,.4)}
   .page-scroll:has(.ingest-grid)>.ingest-grid{height:auto;min-height:0;display:grid;grid-template-columns:1fr;align-items:stretch}
   .ingest-grid>.panel{height:auto;min-height:0}
 }
+
+/* Consistent viewport-sized workspace across all SOC modules. */
+@media(min-width:901px){
+  .page-scroll{display:flex;flex-direction:column}
+  .page-scroll>.data-panel,.page-scroll>.pcap-page{flex:1 1 0;height:0;min-height:0;overflow:hidden}
+  .page-scroll>.data-panel{display:flex;flex-direction:column}
+  .page-scroll>.data-panel>.panel-head,.page-scroll>.data-panel>.filters{flex:0 0 auto}
+  .page-scroll>.data-panel>.table-wrap{flex:1 1 0;height:0;min-height:0;max-height:none;overflow:auto}
+  .page-scroll>.data-panel>.empty{flex:1 1 auto}
+  .page-scroll>.incidents-panel>.table-wrap{margin-top:14px}
+  .page-scroll>.pcap-page{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+  .page-scroll>.pcap-page>.pcap-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .page-scroll>.pcap-page>.overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .page-scroll>.pcap-page>.pcap-subpanel{margin-top:14px}
+  .page-scroll>.pcap-page:not(:has(.pcap-stats)){display:flex;flex-direction:column;justify-content:flex-start}
+  .page-scroll>.pcap-page:not(:has(.pcap-stats))>button.primary{margin-top:16px;align-self:flex-start}
+  .page-scroll>.pcap-page:not(:has(.pcap-stats)){min-height:100%}
+  .page-scroll>.pcap-page:not(:has(.pcap-stats))::after{content:"";display:block;flex:1 1 auto;min-height:160px}
+  .page-scroll>.incidents-panel>.table-wrap table{width:100%}
+}
+@media(max-width:900px){
+  .page-scroll>.data-panel,.page-scroll>.pcap-page{height:auto;min-height:0;overflow:visible}
+  .page-scroll>.data-panel>.table-wrap{height:auto;max-height:65vh;overflow:auto}
+}
