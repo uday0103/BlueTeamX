@@ -471,24 +471,17 @@ select option { color: #dce7df; background: #10171d; }
 select:hover { border-color: #5b725c; }
 select:focus-visible { border-color: var(--lime); outline: 2px solid rgba(184,243,74,.5); outline-offset: 2px; }
 
-/* BlueTeamX custom tactical cursor */
+/* Hacker cursor: pixel pointer with glitch brackets and terminal crosshair */
 @media (pointer:fine) {
-  html, body, #root, .shell, .content, .sidebar, .page-scroll {
-    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M4 3 L4 24 L10 18 L15 28 L19 26 L14 16 L23 16 Z' fill='%230b1418' stroke='%23b8f34a' stroke-width='1.7' stroke-linejoin='round'/%3E%3Ccircle cx='4' cy='3' r='2' fill='%23b8f34a'/%3E%3C/svg%3E") 4 3, auto;
+  html,body,#root,.shell,.content,.sidebar,.page-scroll {
+    cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M5 3v25h5v-5h5v-5h5v-5h-5V8h-5V3z' fill='%23081013' stroke='%2300f0ff' stroke-width='1.5' stroke-linejoin='miter'/%3E%3Cpath d='M5 3h5v5H5zM15 13h5v5h-5zM10 23h5v5h-5z' fill='%23b8f34a'/%3E%3Cpath d='M22 5h8M26 1v8M23 26h9M28 22v8' stroke='%2300f0ff' stroke-width='1.4'/%3E%3Cpath d='M24 14h8M27 11v6' stroke='%23b8f34a' stroke-width='1.2'/%3E%3C/svg%3E") 5 3,auto;
   }
-  a, button, [role="button"], .nav-item, select, summary, label[for], input[type="checkbox"], input[type="radio"] {
-    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='%230b1418' fill-opacity='.96' stroke='%23b8f34a' stroke-width='1.7'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23b8f34a'/%3E%3Cpath d='M16 1v7M16 24v7M1 16h7M24 16h7' stroke='%23b8f34a' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") 16 16, pointer;
+  a,button,[role="button"],.nav-item,select,summary,label[for],input[type="checkbox"],input[type="radio] {
+    cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M18 3v7M18 26v7M3 18h7M26 18h7' stroke='%2300f0ff' stroke-width='2'/%3E%3Cpath d='M11 11h14v14H11z' fill='%23081013' fill-opacity='.95' stroke='%23b8f34a' stroke-width='1.5'/%3E%3Cpath d='M14 14h8v8h-8z' fill='none' stroke='%2300f0ff' stroke-width='1.2' stroke-dasharray='2 2'/%3E%3Ccircle cx='18' cy='18' r='2.5' fill='%23b8f34a'/%3E%3C/svg%3E") 18 18,pointer;
   }
-  input, textarea, [contenteditable="true"] {
-    cursor: text;
-  }
-  button:disabled, [aria-disabled="true"] {
-    cursor: not-allowed;
-  }
+  input,textarea,[contenteditable="true"]{cursor:text}
+  button:disabled,[aria-disabled="true"]{cursor:not-allowed}
 }
-@media (pointer:coarse) {
-  html, body, #root, .shell, .content, .sidebar, .page-scroll,
-  a, button, [role="button"], .nav-item, select, input, textarea {
-    cursor: auto;
-  }
+@media(pointer:coarse){
+  html,body,#root,.shell,.content,.sidebar,.page-scroll,a,button,[role="button"],.nav-item,select,input,textarea{cursor:auto}
 }
