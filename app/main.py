@@ -1,6 +1,11 @@
 from fastapi import FastAPI, HTTPException
 
-from app.detection import run_detections
+from app.detection import (
+    detect_brute_force,
+    detect_ioc_match,
+    detect_port_scan,
+    detect_suspicious_process,
+)
 from app.models import Alert, SecurityEvent
 
 app = FastAPI(
@@ -23,23 +28,29 @@ def health():
     return {"status": "healthy"}
 
 
+def evaluate_new_event(event: SecurityEvent) -> list[Alert]:
+    """Evaluate only the new event for single-event rules and the rolling batch for brute force."""
+    new_alerts = (
+        detect_suspicious_process([event])
+        + detect_ioc_match([event])
+        + detect_port_scan(EVENTS)
+        + detect_brute_force(EVENTS)
+    )
+    unique: dict[tuple[str, tuple[str, ...]], Alert] = {}
+    for alert in new_alerts:
+        unique[(alert.rule_id, tuple(alert.event_ids))] = alert
+    return list(unique.values())
+
+
 @app.post("/api/v1/events", response_model=list[Alert])
 def ingest_event(event: SecurityEvent):
     if any(existing.event_id == event.event_id for existing in EVENTS):
         raise HTTPException(status_code=409, detail="Duplicate event_id")
 
     EVENTS.append(event)
-    new_alerts = run_detections(EVENTS)
-    known_ids = {alert.alert_id for alert in ALERTS}
-    # Keep only alerts created by this ingestion call; avoid re-adding older results.
-    current_event_alerts = [
-        alert for alert in new_alerts
-        if event.event_id in alert.event_ids
-    ]
-    for alert in current_event_alerts:
-        if alert.alert_id not in known_ids:
-            ALERTS.append(alert)
-    return current_event_alerts
+    new_alerts = evaluate_new_event(event)
+    ALERTS.extend(new_alerts)
+    return new_alerts
 
 
 @app.get("/api/v1/alerts", response_model=list[Alert])
