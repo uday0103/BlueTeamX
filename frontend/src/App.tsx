@@ -124,7 +124,7 @@ export default function App() {
   }
 
   async function changeAlert(alertId: string, next: Alert["status"]) {
-    const r = await fetch(`${API}/api/v1/alerts/${alertId}`, { method: "PATCH", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${session?.access_token || ""}` }, body: JSON.stringify({ status: next }) });
+    const r = await fetch(`${API}/api/v1/alerts/${alertId}`, { method: "PATCH", headers: { "Content-Type": "application/json", "X-API-Key": apiKey }, body: JSON.stringify({ status: next }) });
     if (!r.ok) { setMessage("Could not update alert status"); return; } await refresh();
   }
 
